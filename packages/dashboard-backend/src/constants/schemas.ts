@@ -390,6 +390,49 @@ export const namespacedWorkspaceSchema: JSONSchema7 = {
   required: ['namespace', 'workspaceName'],
 };
 
+export const namespacedSandboxSchema: JSONSchema7 = {
+  type: 'object',
+  properties: {
+    namespace: {
+      type: 'string',
+    },
+    sandboxName: {
+      type: 'string',
+    },
+  },
+  required: ['namespace', 'sandboxName'],
+};
+
+export const agentSandboxCreateSchema: JSONSchema7 = {
+  type: 'object',
+  required: ['providerName', 'project'],
+  additionalProperties: false,
+  properties: {
+    name: { type: 'string', maxLength: 63 },
+    providerName: { type: 'string', maxLength: 63 },
+    project: {
+      type: 'object',
+      required: ['repositoryUrl'],
+      additionalProperties: false,
+      properties: {
+        repositoryUrl: {
+          type: 'string',
+          minLength: 1,
+          maxLength: 2048,
+          pattern: '^https?://',
+        },
+        // Revision flows into a git checkout, so the charset is deliberately
+        // restricted: the first character must be alphanumeric (no leading "-").
+        revision: {
+          type: 'string',
+          maxLength: 255,
+          pattern: '^[A-Za-z0-9][A-Za-z0-9._/-]{0,254}$',
+        },
+      },
+    },
+  },
+};
+
 export const namespacedTemplateSchema: JSONSchema7 = {
   type: 'object',
   properties: {

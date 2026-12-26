@@ -55,6 +55,10 @@ export interface INamespacedWorkspaceParams extends INamespacedParams {
   workspaceName: string;
 }
 
+export interface INamespacedSandboxParams extends INamespacedParams {
+  sandboxName: string;
+}
+
 export interface INamespacedTemplateParams extends INamespacedParams {
   templateName: string;
 }

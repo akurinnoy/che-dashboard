@@ -22,6 +22,7 @@ import { registerCors } from '@/plugins/cors';
 import { registerStaticServer } from '@/plugins/staticServer';
 import { registerSwagger } from '@/plugins/swagger';
 import { registerWebSocket } from '@/plugins/webSocket';
+import { registerAgentSandboxesRoutes } from '@/routes/api/agentSandboxes';
 import { registerAiConfigRoutes } from '@/routes/api/aiConfig';
 import { registerAiRegistryRoute } from '@/routes/api/aiRegistry';
 import { registerAirGapSampleRoute } from '@/routes/api/airGapSample';
@@ -111,6 +112,8 @@ export default async function buildApp(server: FastifyInstance): Promise<unknown
     registerDevWorkspaceClusterRoutes(server),
 
     registerDevworkspacesRoutes(server),
+
+    registerAgentSandboxesRoutes(server),
 
     registerDockerConfigRoutes(server),
 

@@ -180,6 +180,23 @@ describe('Server Config API Service', () => {
     expect(res).toBeTruthy();
   });
 
+  describe('getAgentSandboxImage', () => {
+    test('returns the image configured in spec.agentSandbox.image', () => {
+      const image = 'quay.io/org/agent@sha256:' + 'a1b2c3d4'.repeat(8);
+      const customResource = {
+        spec: { agentSandbox: { enabled: true, image } },
+      } as unknown as CheClusterCustomResource;
+      expect(serverConfigService.getAgentSandboxImage(customResource)).toEqual(image);
+    });
+
+    test('returns undefined when no image is configured', () => {
+      const customResource = {
+        spec: { agentSandbox: { enabled: true } },
+      } as unknown as CheClusterCustomResource;
+      expect(serverConfigService.getAgentSandboxImage(customResource)).toBeUndefined();
+    });
+  });
+
   test('getting external devfile registries', () => {
     const res = serverConfigService.getExternalDevfileRegistries(buildCustomResource());
     expect(res.length).toEqual(1);

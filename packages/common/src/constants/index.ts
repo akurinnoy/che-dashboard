@@ -10,4 +10,5 @@
  *   Red Hat, Inc. - initial API and implementation
  */
 
+export * from './agent-sandbox';
 export * from './backup';
