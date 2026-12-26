@@ -10,7 +10,10 @@
  *   Red Hat, Inc. - initial API and implementation
  */
 
-import common from '@eclipse-che/common';
+import common, {
+  AGENT_SANDBOX_WORKLOAD_KIND,
+  AGENT_SANDBOX_WORKLOAD_KIND_ATTRIBUTE,
+} from '@eclipse-che/common';
 
 import devfileApi from '@/services/devfileApi';
 import { DEVWORKSPACE_UPDATING_TIMESTAMP_ANNOTATION } from '@/services/devfileApi/devWorkspace/metadata';
@@ -108,6 +111,43 @@ describe('devWorkspaces, actions', () => {
       // updateWorkspace should be called only for the workspace without timestamp annotation
       expect(actionCreators.updateWorkspace).toHaveBeenCalledTimes(1);
       expect(actionCreators.updateWorkspace).toHaveBeenCalledWith(mockWorkspaces[0]);
+    });
+
+    it('should not dispatch agent sandboxes into the workspaces store', async () => {
+      const regularWorkspace = {
+        metadata: { name: 'workspace1', annotations: {} },
+      } as devfileApi.DevWorkspace;
+      const agentSandbox = {
+        metadata: { name: 'agent-sandbox-1', annotations: {} },
+        spec: {
+          started: true,
+          template: {
+            attributes: {
+              [AGENT_SANDBOX_WORKLOAD_KIND_ATTRIBUTE]: AGENT_SANDBOX_WORKLOAD_KIND,
+            },
+          },
+        },
+      } as devfileApi.DevWorkspace;
+      const mockResourceVersion = '12345';
+
+      mockGetAllWorkspaces.mockResolvedValue({
+        workspaces: [regularWorkspace, agentSandbox],
+        resourceVersion: mockResourceVersion,
+      });
+
+      await store.dispatch(requestWorkspaces());
+
+      const actions = store.getActions();
+      expect(actions).toHaveLength(3);
+      expect(actions[1]).toEqual(
+        devWorkspacesReceiveAction({
+          workspaces: [regularWorkspace],
+          resourceVersion: mockResourceVersion,
+        }),
+      );
+      expect(actions[2]).toEqual(devWorkspacesUpdateStartedAction([regularWorkspace]));
+      expect(actionCreators.updateWorkspace).toHaveBeenCalledTimes(1);
+      expect(actionCreators.updateWorkspace).toHaveBeenCalledWith(regularWorkspace);
     });
 
     it('should handle when there is no default namespace', async () => {

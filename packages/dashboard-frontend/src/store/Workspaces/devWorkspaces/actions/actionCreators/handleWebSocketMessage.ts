@@ -15,6 +15,7 @@ import { api, DEVWORKSPACE_BACKUP_ANNOTATIONS } from '@eclipse-che/common';
 import { container } from '@/inversify.config';
 import { WebsocketClient } from '@/services/backend-client/websocketClient';
 import devfileApi, { isDevWorkspace } from '@/services/devfileApi';
+import { isAgentSandboxWorkspace } from '@/services/helpers/devworkspace';
 import { WorkspaceAdapter } from '@/services/workspace-adapter';
 import { normaliseDevWorkspace } from '@/services/workspace-client/helpers';
 import { AppThunk } from '@/store';
@@ -67,6 +68,17 @@ export const handleWebSocketMessage =
       const { eventPhase, devWorkspace } = message;
 
       if (isDevWorkspace(devWorkspace) === false) {
+        return;
+      }
+
+      // Agent sandboxes are tracked through their own flow — an add/update
+      // event for a sandbox must not enter the workspaces store or its
+      // sidebar counts. Delete events still flow through so a sandbox that
+      // somehow reached the store is removed again.
+      if (
+        eventPhase !== api.webSocket.EventPhase.DELETED &&
+        isAgentSandboxWorkspace(devWorkspace as devfileApi.DevWorkspace)
+      ) {
         return;
       }
 
