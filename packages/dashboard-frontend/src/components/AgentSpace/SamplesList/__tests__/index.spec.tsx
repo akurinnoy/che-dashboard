@@ -14,7 +14,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
 
 import AgentSamplesList from '@/components/AgentSpace/SamplesList';
-import { AGENT_SAMPLES, AgentSample } from '@/services/agentSpace/catalog';
+import { AGENT_SAMPLES } from '@/services/agentSpace/catalog';
 
 describe('AgentSamplesList', () => {
   let onSampleClick: jest.Mock;
@@ -23,7 +23,7 @@ describe('AgentSamplesList', () => {
     const { isCreating = false } = props;
     render(
       <AgentSamplesList
-        samples={AGENT_SAMPLES as AgentSample[]}
+        samples={AGENT_SAMPLES}
         isCreating={isCreating}
         onSampleClick={onSampleClick}
       />,
@@ -66,11 +66,23 @@ describe('AgentSamplesList', () => {
     expect(onSampleClick).toHaveBeenCalledWith(AGENT_SAMPLES[0]);
   });
 
+  test('pressing Space on the sample card calls onSampleClick', () => {
+    renderComponent();
+    fireEvent.keyDown(screen.getByTestId('agent-sample-card'), { key: ' ' });
+    expect(onSampleClick).toHaveBeenCalledWith(AGENT_SAMPLES[0]);
+  });
+
   test('does not call onSampleClick while creating', () => {
     renderComponent({ isCreating: true });
     const card = screen.getByTestId('agent-sample-card');
     fireEvent.click(card);
     fireEvent.keyDown(card, { key: 'Enter' });
     expect(onSampleClick).not.toHaveBeenCalled();
+  });
+
+  test('renders the sample card as disabled while creating', () => {
+    renderComponent({ isCreating: true });
+    expect(screen.getByTestId('agent-sample-card')).toHaveClass('pf-m-disabled');
+    expect(screen.getByRole('button', { name: /Universal Developer Agent/ })).toBeDisabled();
   });
 });

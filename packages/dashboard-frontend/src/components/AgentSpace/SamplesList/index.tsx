@@ -13,6 +13,7 @@
 import {
   Card,
   CardBody,
+  CardHeader,
   CardTitle,
   Content,
   Panel,
@@ -26,12 +27,16 @@ import React from 'react';
 import { AgentSample } from '@/services/agentSpace/catalog';
 
 export type Props = {
-  samples: AgentSample[];
+  samples: readonly AgentSample[];
   isCreating: boolean;
   onSampleClick: (sample: AgentSample) => void;
 };
 
 export class AgentSamplesList extends React.PureComponent<Props> {
+  private getCardId(sample: AgentSample): string {
+    return `agent-sample-card-${sample.id}`;
+  }
+
   private handleSampleClick(sample: AgentSample): void {
     if (this.props.isCreating) {
       return;
@@ -51,6 +56,7 @@ export class AgentSamplesList extends React.PureComponent<Props> {
     return this.props.samples.map(sample => (
       <Card
         key={sample.id}
+        id={this.getCardId(sample)}
         isCompact
         isClickable
         isDisabled={this.props.isCreating}
@@ -60,7 +66,17 @@ export class AgentSamplesList extends React.PureComponent<Props> {
         aria-label={`Create agent from sample ${sample.title}`}
         data-testid="agent-sample-card"
       >
-        <CardTitle component="h4">{sample.title}</CardTitle>
+        {/* PF v6: clickable-only cards require selectableActions with an aria label
+            and must not use CardHeader.actions (use CardTitle for badges instead). */}
+        <CardHeader
+          selectableActions={{
+            selectableActionAriaLabelledby: this.getCardId(sample),
+            name: 'agent-sample-cards',
+            isHidden: true,
+          }}
+        >
+          <CardTitle component="h4">{sample.title}</CardTitle>
+        </CardHeader>
         <CardBody>{sample.description}</CardBody>
       </Card>
     ));
