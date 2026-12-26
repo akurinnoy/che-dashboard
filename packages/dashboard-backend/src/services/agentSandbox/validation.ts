@@ -17,7 +17,10 @@ import {
   AgentSandboxErrorCode,
 } from '@eclipse-che/common';
 
-import { AgentSandboxValidationError } from '@/services/agentSandbox/errors';
+import {
+  AgentSandboxValidationError,
+  sanitizeForErrorMessage,
+} from '@/services/agentSandbox/errors';
 import { logger } from '@/utils/logger';
 
 // Fully anchored digest-pinned image reference: a registry host (optionally
@@ -120,6 +123,31 @@ export function validateAgentSandboxDevWorkspace(
     throw new AgentSandboxValidationError(
       AgentSandboxErrorCode.TOO_MANY_CONTAINER_COMPONENTS,
       'An agent sandbox devfile must not contain more than one container component.',
+    );
+  }
+}
+
+/**
+ * Asserts that the given DevWorkspace is an agent sandbox: its workload-kind
+ * attribute must be the agent sandbox workload kind. The by-name agent
+ * sandbox routes call this before reading or mutating a DevWorkspace, so a
+ * regular IDE workspace under the same name is not addressable through the
+ * agent sandbox routes and surfaces as a typed 404 instead. A DevWorkspace
+ * that does not exist at all still propagates the Kubernetes API error from
+ * the devworkspace client — this check only classifies an existing object.
+ *
+ * Throws an {@link AgentSandboxValidationError} with
+ * {@link AgentSandboxErrorCode.SANDBOX_NOT_FOUND} when the DevWorkspace is
+ * not an agent sandbox.
+ */
+export function assertAgentSandboxDevWorkspaceIsSandbox(
+  devWorkspace: V1alpha2DevWorkspace,
+  sandboxName: string,
+): void {
+  if (getAgentSandboxWorkloadKind(devWorkspace) !== AGENT_SANDBOX_WORKLOAD_KIND) {
+    throw new AgentSandboxValidationError(
+      AgentSandboxErrorCode.SANDBOX_NOT_FOUND,
+      `No agent sandbox named "${sanitizeForErrorMessage(sandboxName)}" exists in this namespace.`,
     );
   }
 }

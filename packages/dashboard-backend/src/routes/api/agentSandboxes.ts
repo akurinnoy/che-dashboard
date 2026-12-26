@@ -37,6 +37,7 @@ import {
 } from '@/services/agentSandbox/errors';
 import { mapDevWorkspaceToAgentSandboxStatus } from '@/services/agentSandbox/status';
 import {
+  assertAgentSandboxDevWorkspaceIsSandbox,
   assertAgentSandboxImagePinned,
   getAgentSandboxWorkloadKind,
   validateAgentSandboxDevWorkspace,
@@ -55,6 +56,34 @@ const PROVIDER_NAME_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}$/;
 // Kubernetes API requires of metadata.name.
 const SANDBOX_NAME_PATTERN = /^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/;
 const SANDBOX_NAME_MAX_LENGTH = 63;
+
+/**
+ * Validates a requested sandbox name, whether it comes from the create
+ * payload or a route path parameter. Called before any cluster access, so a
+ * malformed name gets a typed 400 instead of an opaque apiserver error.
+ *
+ * Throws an {@link AgentSandboxValidationError} with
+ * {@link AgentSandboxErrorCode.INVALID_SANDBOX_NAME} when the name is not a
+ * valid DNS-1123 label.
+ */
+function assertValidSandboxName(name: string): void {
+  if (!SANDBOX_NAME_PATTERN.test(name) || name.length > SANDBOX_NAME_MAX_LENGTH) {
+    throw new AgentSandboxValidationError(
+      AgentSandboxErrorCode.INVALID_SANDBOX_NAME,
+      `The sandbox name "${sanitizeForErrorMessage(name)}" is invalid: it must be a DNS-1123 label (lowercase alphanumeric characters or "-", starting and ending with an alphanumeric, max 63 characters).`,
+    );
+  }
+}
+
+/**
+ * Sends the typed `AgentSandboxErrorResponse` body for a validation failure:
+ * a missing sandbox maps to 404, every other validation code to 400.
+ */
+function sendAgentSandboxValidationError(reply: FastifyReply, error: AgentSandboxValidationError) {
+  reply
+    .code(error.code === AgentSandboxErrorCode.SANDBOX_NOT_FOUND ? 404 : 400)
+    .send({ code: error.code, message: error.message });
+}
 
 /**
  * Registers the agent sandbox routes.
@@ -87,11 +116,8 @@ export function registerAgentSandboxesRoutes(instance: FastifyInstance) {
             );
           }
 
-          if (name && (!SANDBOX_NAME_PATTERN.test(name) || name.length > SANDBOX_NAME_MAX_LENGTH)) {
-            throw new AgentSandboxValidationError(
-              AgentSandboxErrorCode.INVALID_SANDBOX_NAME,
-              `The sandbox name "${sanitizeForErrorMessage(name)}" is invalid: it must be a DNS-1123 label (lowercase alphanumeric characters or "-", starting and ending with an alphanumeric, max 63 characters).`,
-            );
+          if (name) {
+            assertValidSandboxName(name);
           }
 
           const serviceAccountToken = getServiceAccountToken();
@@ -137,7 +163,7 @@ export function registerAgentSandboxesRoutes(instance: FastifyInstance) {
             .send({ devWorkspace: created, status: mapDevWorkspaceToAgentSandboxStatus(created) });
         } catch (error) {
           if (isAgentSandboxValidationError(error)) {
-            reply.code(400).send({ code: error.code, message: error.message });
+            sendAgentSandboxValidationError(reply, error);
             return;
           }
           if (isDevWorkspaceNameCollisionError(error)) {
@@ -173,51 +199,68 @@ export function registerAgentSandboxesRoutes(instance: FastifyInstance) {
       },
     );
 
-    // Like the lifecycle routes below, get-by-name deliberately does not
-    // re-verify the workload-kind attribute (AGENT_SANDBOX_WORKLOAD_KIND_ATTRIBUTE):
-    // it returns whatever DevWorkspace matches the name, mirroring the existing
-    // devworkspace routes' direct-operation style. Kubernetes RBAC already
-    // scopes access to the caller's own resources, and the list endpoint is
-    // the authoritative filtered view of agent sandboxes.
+    // The by-name routes verify the workload-kind attribute before reading
+    // or mutating the DevWorkspace: only agent sandboxes — DevWorkspaces
+    // whose workload-kind attribute is the agent sandbox kind — are
+    // addressable here, so a regular IDE workspace under the same name
+    // cannot be read, patched or deleted through the agent sandbox routes
+    // and the request fails with a typed 404. A DevWorkspace that does not
+    // exist at all still propagates the Kubernetes API 404 unchanged.
     server.get(
       `${baseApiPath}/namespace/:namespace/agent-sandboxes/:sandboxName`,
       getSchema({ tags, params: namespacedSandboxSchema }),
-      async function (request: FastifyRequest) {
+      async function (request: FastifyRequest, reply: FastifyReply) {
         const { namespace, sandboxName } = request.params as restParams.INamespacedSandboxParams;
-        const devWorkspace = await getDevWorkspaceClient(
-          getToken(request),
-        ).devworkspaceApi.getByName(namespace, sandboxName);
-        return {
-          devWorkspace,
-          status: mapDevWorkspaceToAgentSandboxStatus(devWorkspace),
-        };
+        try {
+          assertValidSandboxName(sandboxName);
+          const { devworkspaceApi } = getDevWorkspaceClient(getToken(request));
+          const devWorkspace = await devworkspaceApi.getByName(namespace, sandboxName);
+          assertAgentSandboxDevWorkspaceIsSandbox(devWorkspace, sandboxName);
+          return {
+            devWorkspace,
+            status: mapDevWorkspaceToAgentSandboxStatus(devWorkspace),
+          };
+        } catch (error) {
+          if (isAgentSandboxValidationError(error)) {
+            sendAgentSandboxValidationError(reply, error);
+            return;
+          }
+          throw error;
+        }
       },
     );
 
-    // The lifecycle routes (start, stop, delete below) deliberately do not
-    // re-verify the workload-kind attribute (AGENT_SANDBOX_WORKLOAD_KIND_ATTRIBUTE):
-    // they operate directly on whatever DevWorkspace matches the name, mirroring
-    // the existing devworkspace routes' style. Kubernetes RBAC already scopes
-    // access to the caller's own resources, and a kind check would add a fetch
-    // round-trip per operation. The list endpoint is the authoritative filtered
-    // view of agent sandboxes. A DevWorkspace not created by this router may
-    // lack spec.started, in which case the start/stop `replace` op fails with
-    // the error the Kubernetes API returns.
+    // The lifecycle routes below fetch the DevWorkspace and verify the
+    // workload-kind attribute before mutating it (see the get-by-name route
+    // above): the JSON-Patch `replace` of /spec/started and the delete are
+    // only issued for a DevWorkspace that is an agent sandbox.
     server.post(
       `${baseApiPath}/namespace/:namespace/agent-sandboxes/:sandboxName/start`,
       getSchema({ tags, params: namespacedSandboxSchema }),
       async function (request: FastifyRequest, reply: FastifyReply) {
         const { namespace, sandboxName } = request.params as restParams.INamespacedSandboxParams;
-        // `replace` is safe because every DevWorkspace created by this router
-        // carries spec.started.
-        const { headers, devWorkspace } = await getDevWorkspaceClient(
-          getToken(request),
-        ).devworkspaceApi.patch(namespace, sandboxName, [
-          { op: 'replace', path: '/spec/started', value: true },
-        ]);
-        reply
-          .headers(headers)
-          .send({ devWorkspace, status: mapDevWorkspaceToAgentSandboxStatus(devWorkspace) });
+        try {
+          assertValidSandboxName(sandboxName);
+          const { devworkspaceApi } = getDevWorkspaceClient(getToken(request));
+          const devWorkspace = await devworkspaceApi.getByName(namespace, sandboxName);
+          assertAgentSandboxDevWorkspaceIsSandbox(devWorkspace, sandboxName);
+          // `replace` is safe because every agent sandbox DevWorkspace carries
+          // spec.started.
+          const { headers, devWorkspace: patched } = await devworkspaceApi.patch(
+            namespace,
+            sandboxName,
+            [{ op: 'replace', path: '/spec/started', value: true }],
+          );
+          reply
+            .headers(headers)
+            .send({ devWorkspace: patched, status: mapDevWorkspaceToAgentSandboxStatus(patched) });
+        } catch (error) {
+          if (isAgentSandboxValidationError(error)) {
+            sendAgentSandboxValidationError(reply, error);
+            return;
+          }
+          throw error;
+        }
       },
     );
 
@@ -226,16 +269,28 @@ export function registerAgentSandboxesRoutes(instance: FastifyInstance) {
       getSchema({ tags, params: namespacedSandboxSchema }),
       async function (request: FastifyRequest, reply: FastifyReply) {
         const { namespace, sandboxName } = request.params as restParams.INamespacedSandboxParams;
-        // Stopping only flips spec.started; the operator keeps the sandbox
-        // gateway route.
-        const { headers, devWorkspace } = await getDevWorkspaceClient(
-          getToken(request),
-        ).devworkspaceApi.patch(namespace, sandboxName, [
-          { op: 'replace', path: '/spec/started', value: false },
-        ]);
-        reply
-          .headers(headers)
-          .send({ devWorkspace, status: mapDevWorkspaceToAgentSandboxStatus(devWorkspace) });
+        try {
+          assertValidSandboxName(sandboxName);
+          const { devworkspaceApi } = getDevWorkspaceClient(getToken(request));
+          const devWorkspace = await devworkspaceApi.getByName(namespace, sandboxName);
+          assertAgentSandboxDevWorkspaceIsSandbox(devWorkspace, sandboxName);
+          // Stopping only flips spec.started; the operator keeps the sandbox
+          // gateway route.
+          const { headers, devWorkspace: patched } = await devworkspaceApi.patch(
+            namespace,
+            sandboxName,
+            [{ op: 'replace', path: '/spec/started', value: false }],
+          );
+          reply
+            .headers(headers)
+            .send({ devWorkspace: patched, status: mapDevWorkspaceToAgentSandboxStatus(patched) });
+        } catch (error) {
+          if (isAgentSandboxValidationError(error)) {
+            sendAgentSandboxValidationError(reply, error);
+            return;
+          }
+          throw error;
+        }
       },
     );
 
@@ -253,14 +308,23 @@ export function registerAgentSandboxesRoutes(instance: FastifyInstance) {
       }),
       async function (request: FastifyRequest, reply: FastifyReply) {
         const { namespace, sandboxName } = request.params as restParams.INamespacedSandboxParams;
-        // The DevWorkspace is deleted and the operator's finalizer performs
-        // the cleanup — the dashboard deletes nothing else.
-        await getDevWorkspaceClient(getToken(request)).devworkspaceApi.delete(
-          namespace,
-          sandboxName,
-        );
+        try {
+          assertValidSandboxName(sandboxName);
+          const { devworkspaceApi } = getDevWorkspaceClient(getToken(request));
+          const devWorkspace = await devworkspaceApi.getByName(namespace, sandboxName);
+          assertAgentSandboxDevWorkspaceIsSandbox(devWorkspace, sandboxName);
+          // The DevWorkspace is deleted and the operator's finalizer performs
+          // the cleanup — the dashboard deletes nothing else.
+          await devworkspaceApi.delete(namespace, sandboxName);
 
-        reply.code(204).send();
+          reply.code(204).send();
+        } catch (error) {
+          if (isAgentSandboxValidationError(error)) {
+            sendAgentSandboxValidationError(reply, error);
+            return;
+          }
+          throw error;
+        }
       },
     );
   });

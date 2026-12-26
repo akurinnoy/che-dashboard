@@ -71,6 +71,23 @@ describe('Agent Sandboxes Routes', () => {
   const patch = jest.fn(() => Promise.resolve({ headers: {}, devWorkspace: patchSandbox }));
   const deleteSandbox = jest.fn(() => Promise.resolve(undefined));
 
+  // A DevWorkspace without the agent sandbox workload-kind attribute — what
+  // the guard must reject with a typed 404 on every by-name route.
+  const regularDevWorkspace = {
+    metadata: { name: 'regular', namespace },
+    spec: { started: true, template: {} },
+  } as unknown as V1alpha2DevWorkspace;
+
+  // The by-name lifecycle requests, used by the guard and name-validation
+  // test matrices.
+  const lifecycleRequests: { method: 'get' | 'post' | 'delete'; suffix: string; label: string }[] =
+    [
+      { method: 'get', suffix: '', label: 'get' },
+      { method: 'post', suffix: '/start', label: 'start' },
+      { method: 'post', suffix: '/stop', label: 'stop' },
+      { method: 'delete', suffix: '', label: 'delete' },
+    ];
+
   beforeAll(async () => {
     jest.mocked(getDevWorkspaceClient).mockImplementation((token: string) => {
       if (token === 'sa-token') {
@@ -482,6 +499,10 @@ describe('Agent Sandboxes Routes', () => {
       expect(listRes.statusCode).toEqual(200);
       expect(listRes.json().items).toHaveLength(1);
 
+      // The lifecycle routes fetch the DevWorkspace before patching or
+      // deleting it, so the fetch must resolve a sandbox-shaped object.
+      getByName.mockResolvedValue(created);
+
       // start — the patched DevWorkspace reports a Ready condition
       const startedReadySandbox = {
         ...created,
@@ -516,6 +537,7 @@ describe('Agent Sandboxes Routes', () => {
     });
 
     test('start patches only spec.started to true', async () => {
+      getByName.mockResolvedValueOnce(patchSandbox);
       const res = await app
         .inject()
         .post(`${baseApiPath}/namespace/${namespace}/agent-sandboxes/sandbox-1/start`);
@@ -530,6 +552,7 @@ describe('Agent Sandboxes Routes', () => {
     });
 
     test('stop patches only spec.started to false', async () => {
+      getByName.mockResolvedValueOnce(patchSandbox);
       const stoppedSandbox = {
         ...patchSandbox,
         spec: { ...patchSandbox.spec, started: false },
@@ -550,6 +573,7 @@ describe('Agent Sandboxes Routes', () => {
     });
 
     test('delete removes the DevWorkspace and returns 204', async () => {
+      getByName.mockResolvedValueOnce(patchSandbox);
       const res = await app
         .inject()
         .delete(`${baseApiPath}/namespace/${namespace}/agent-sandboxes/sandbox-1`);
@@ -559,5 +583,43 @@ describe('Agent Sandboxes Routes', () => {
       expect(deleteSandbox).toHaveBeenCalledTimes(1);
       expect(deleteSandbox).toHaveBeenCalledWith(namespace, 'sandbox-1');
     });
+
+    test.each(lifecycleRequests)(
+      '$label returns a typed 404 for a DevWorkspace that is not an agent sandbox',
+      async ({ method, suffix }) => {
+        getByName.mockResolvedValueOnce(regularDevWorkspace);
+
+        const res = await app.inject({
+          method,
+          url: `${baseApiPath}/namespace/${namespace}/agent-sandboxes/regular${suffix}`,
+        });
+
+        expect(res.statusCode).toEqual(404);
+        const body = res.json();
+        expect(body.code).toBe('SandboxNotFound');
+        expect(body.message).toBe('No agent sandbox named "regular" exists in this namespace.');
+        expect(getByName).toHaveBeenCalledWith(namespace, 'regular');
+        expect(patch).not.toHaveBeenCalled();
+        expect(deleteSandbox).not.toHaveBeenCalled();
+      },
+    );
+
+    test.each(lifecycleRequests)(
+      '$label returns a typed 400 for a malformed sandbox name before any cluster access',
+      async ({ method, suffix }) => {
+        const res = await app.inject({
+          method,
+          url: `${baseApiPath}/namespace/${namespace}/agent-sandboxes/${encodeURIComponent('bad name!')}${suffix}`,
+        });
+
+        expect(res.statusCode).toEqual(400);
+        const body = res.json();
+        expect(body.code).toBe('InvalidSandboxName');
+        expect(body.message).not.toContain('\n');
+        expect(getByName).not.toHaveBeenCalled();
+        expect(patch).not.toHaveBeenCalled();
+        expect(deleteSandbox).not.toHaveBeenCalled();
+      },
+    );
   });
 });
