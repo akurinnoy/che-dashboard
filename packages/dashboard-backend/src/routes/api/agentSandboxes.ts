@@ -46,6 +46,19 @@ const tags = ['Agent Sandbox'];
 // Syntactic check only — provider catalog membership is validated by the operator.
 const PROVIDER_NAME_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}$/;
 
+// DNS-1123 label: the format the generated sandbox names use, and what the
+// Kubernetes API requires of metadata.name.
+const SANDBOX_NAME_PATTERN = /^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/;
+const SANDBOX_NAME_MAX_LENGTH = 63;
+
+/**
+ * Registers the agent sandbox routes.
+ *
+ * Agent-sandbox-specific validation failures return the
+ * `AgentSandboxErrorResponse` `{ code, message }` body, while payload
+ * JSON-schema failures (missing or mistyped fields) produce Fastify's
+ * default 400 error body.
+ */
 export function registerAgentSandboxesRoutes(instance: FastifyInstance) {
   instance.register(async server => {
     server.post(
@@ -53,13 +66,22 @@ export function registerAgentSandboxesRoutes(instance: FastifyInstance) {
       getSchema({ tags, params: namespacedSchema, body: agentSandboxCreateSchema }),
       async function (request: FastifyRequest, reply: FastifyReply) {
         const { namespace } = request.params as restParams.INamespacedParams;
-        const { name, providerName, project } = request.body as AgentSandboxCreateRequest;
+        const { name: rawName, providerName, project } = request.body as AgentSandboxCreateRequest;
+        // A blank name means "generate one" — only non-blank names are validated.
+        const name = rawName?.trim();
 
         try {
           if (!PROVIDER_NAME_PATTERN.test(providerName)) {
             throw new AgentSandboxValidationError(
               AgentSandboxErrorCode.INVALID_PROVIDER_NAME,
               `The provider name "${providerName}" is invalid: it must start with an alphanumeric character and contain only letters, digits, dots, underscores and hyphens (max 63 characters).`,
+            );
+          }
+
+          if (name && (!SANDBOX_NAME_PATTERN.test(name) || name.length > SANDBOX_NAME_MAX_LENGTH)) {
+            throw new AgentSandboxValidationError(
+              AgentSandboxErrorCode.INVALID_SANDBOX_NAME,
+              `The sandbox name "${name}" is invalid: it must be a DNS-1123 label (lowercase alphanumeric characters or "-", starting and ending with an alphanumeric, max 63 characters).`,
             );
           }
 

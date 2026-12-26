@@ -64,6 +64,11 @@ export function getAgentSandboxWorkloadKind(
  * cluster. The checks mirror what the operator's webhook rejects anyway, so
  * the UI gets a field error instead of a 500 from a failed request.
  *
+ * Boundary: a devfile with zero container components currently passes this
+ * pre-validation — the operator's webhook rejects it on the cluster side. The
+ * builder always emits exactly one container component, so the case only
+ * arises in future update flows.
+ *
  * Throws an {@link AgentSandboxValidationError} when the DevWorkspace is not a
  * valid agent sandbox.
  */

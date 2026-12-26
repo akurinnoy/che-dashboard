@@ -83,6 +83,24 @@ describe('assertAgentSandboxImagePinned', () => {
   );
 });
 
+describe('isAgentSandboxValidationError', () => {
+  test('returns false for a plain error', () => {
+    expect(isAgentSandboxValidationError(new Error('plain'))).toBe(false);
+  });
+
+  test('returns false for a value that is not an error', () => {
+    expect(isAgentSandboxValidationError('not an error')).toBe(false);
+  });
+
+  test('returns true for an agent sandbox validation error', () => {
+    const error = new AgentSandboxValidationError(
+      AgentSandboxErrorCode.UNKNOWN_WORKLOAD_KIND,
+      'invalid',
+    );
+    expect(isAgentSandboxValidationError(error)).toBe(true);
+  });
+});
+
 describe('getAgentSandboxWorkloadKind', () => {
   test('reads the workload kind attribute', () => {
     const devWorkspace = buildDevWorkspace({

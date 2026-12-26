@@ -115,6 +115,14 @@ describe('mapDevWorkspaceToAgentSandboxStatus', () => {
     });
   });
 
+  test('maps a FailedStart condition without a message to Failed without a message key', () => {
+    const devWorkspace = buildDevWorkspace(true, [{ type: 'FailedStart', status: 'True' }]);
+
+    expect(mapDevWorkspaceToAgentSandboxStatus(devWorkspace)).toStrictEqual({
+      status: AgentSandboxStatus.FAILED,
+    });
+  });
+
   test('ignores a FailedStart condition that is not True', () => {
     const devWorkspace = buildDevWorkspace(true, [
       {

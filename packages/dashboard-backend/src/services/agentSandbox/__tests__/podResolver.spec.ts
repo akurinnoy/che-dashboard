@@ -82,6 +82,19 @@ describe('resolveAgentSandboxPodName', () => {
     expect(error.message).toContain('still provisioning');
   });
 
+  test('throws AgentSandboxPodNotProvisionedError while the annotation is an empty string', async () => {
+    getByName.mockResolvedValue(
+      buildDevWorkspace({ 'controller.devfile.io/openshell-sandbox': '' }),
+    );
+
+    let thrown: unknown;
+    await resolveAgentSandboxPodName(token, namespace, sandboxName).catch(
+      (e: unknown) => (thrown = e),
+    );
+
+    expect(thrown).toBeInstanceOf(AgentSandboxPodNotProvisionedError);
+  });
+
   test('propagates DevWorkspace fetch errors', async () => {
     const fetchError = new Error('not found');
     getByName.mockRejectedValue(fetchError);

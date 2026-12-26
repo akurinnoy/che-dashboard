@@ -188,6 +188,7 @@ describe('Agent Sandboxes Routes', () => {
 
     expect(res.statusCode).toEqual(400);
     expect(res.json().code).toBe('AgentSandboxDisabled');
+    expect(create).not.toHaveBeenCalled();
   });
 
   test.each([[''], ['bad name!']])(
@@ -203,8 +204,39 @@ describe('Agent Sandboxes Routes', () => {
 
       expect(res.statusCode).toEqual(400);
       expect(res.json().code).toBe('InvalidProviderName');
+      expect(fetchCheCustomResource).not.toHaveBeenCalled();
     },
   );
+
+  test('returns a 400 field error for an invalid sandbox name', async () => {
+    const res = await app
+      .inject()
+      .post(`${baseApiPath}/namespace/${namespace}/agent-sandboxes`)
+      .payload({
+        name: 'bad name!',
+        providerName: 'openai',
+        project: { repositoryUrl },
+      });
+
+    expect(res.statusCode).toEqual(400);
+    expect(res.json().code).toBe('InvalidSandboxName');
+    expect(fetchCheCustomResource).not.toHaveBeenCalled();
+  });
+
+  test('generates a name when the requested name is blank', async () => {
+    const res = await app
+      .inject()
+      .post(`${baseApiPath}/namespace/${namespace}/agent-sandboxes`)
+      .payload({
+        name: '   ',
+        providerName: 'openai',
+        project: { repositoryUrl },
+      });
+
+    expect(res.statusCode).toEqual(200);
+    const created = create.mock.calls[0][0] as V1alpha2DevWorkspace;
+    expect(created.metadata?.name).toMatch(/^agent-sandbox-[a-f0-9]{8}$/);
+  });
 
   test('lists only OpenShell sandboxes with mapped statuses', async () => {
     const runningSandbox = {
@@ -262,6 +294,24 @@ describe('Agent Sandboxes Routes', () => {
     const body = res.json();
     expect(body.devWorkspace).toEqual(stoppedSandbox);
     expect(body.status.status).toBe(AgentSandboxStatus.STOPPED);
+  });
+
+  test('propagates the error of a missing sandbox instead of returning 200', async () => {
+    // The devworkspace client rejects on not-found; createError preserves the
+    // Kubernetes status code on the wrapped error.
+    getByName.mockRejectedValueOnce(
+      Object.assign(new Error('Unable to get devworkspace user-dev/missing: not found'), {
+        name: 'DevWorkspaceClientError',
+        statusCode: 404,
+      }),
+    );
+
+    const res = await app
+      .inject()
+      .get(`${baseApiPath}/namespace/${namespace}/agent-sandboxes/missing`);
+
+    expect(res.statusCode).not.toBe(200);
+    expect(res.statusCode).not.toBeGreaterThanOrEqual(500);
   });
 
   describe('agent sandbox lifecycle', () => {

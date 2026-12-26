@@ -53,19 +53,19 @@ export function mapDevWorkspaceToAgentSandboxStatus(
       return {
         status: AgentSandboxStatus.FAILED,
         reason: AgentSandboxFailureReason.GATEWAY_UNREACHABLE,
-        message: failedStart.message,
+        ...(failedStart.message ? { message: failedStart.message } : {}),
       };
     }
     if (PROGRESS_TIMEOUT_PATTERN.test(text)) {
       return {
         status: AgentSandboxStatus.FAILED,
         reason: AgentSandboxFailureReason.PROGRESS_TIMEOUT,
-        message: failedStart.message,
+        ...(failedStart.message ? { message: failedStart.message } : {}),
       };
     }
     return {
       status: AgentSandboxStatus.FAILED,
-      message: failedStart.message,
+      ...(failedStart.message ? { message: failedStart.message } : {}),
     };
   }
 
