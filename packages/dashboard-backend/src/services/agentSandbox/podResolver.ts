@@ -41,7 +41,7 @@ function isValidPodName(podName: string): boolean {
 export class AgentSandboxPodNotProvisionedError extends Error {
   constructor(sandboxName: string) {
     super(
-      `The agent of sandbox "${sandboxName}" is still provisioning: the ` +
+      `The agent of sandbox "${sanitizeForErrorMessage(sandboxName)}" is still provisioning: the ` +
         `"${AGENT_SANDBOX_POD_ANNOTATION}" annotation is not set on the DevWorkspace yet.`,
     );
     this.name = 'AgentSandboxPodNotProvisionedError';

@@ -134,6 +134,28 @@ describe('resolveAgentSandboxPodName', () => {
     expect(error.message).toContain('NotAValidPodName!');
   });
 
+  test('strips control characters and truncates the sandbox name in the provisioning error message', async () => {
+    // The control character and the oversized tail must never reach the
+    // client-facing error message.
+    const hostileName = `evil\nsandbox-${'x'.repeat(100)}`;
+    getByName.mockResolvedValue(buildDevWorkspace());
+
+    let thrown: unknown;
+    await resolveAgentSandboxPodName(token, namespace, hostileName).catch(
+      (e: unknown) => (thrown = e),
+    );
+
+    expect(thrown).toBeInstanceOf(AgentSandboxPodNotProvisionedError);
+    const message = (thrown as Error).message;
+    expect(message).not.toContain('\n');
+    expect(message).not.toContain(hostileName);
+    // The sanitized name is the control character stripped and the rest
+    // truncated to 64 characters.
+    const sanitized = `evilsandbox-${'x'.repeat(52)}`;
+    expect(message).toContain(sanitized);
+    expect(message).not.toContain(`${sanitized}x`);
+  });
+
   test('strips control characters from the invalid pod name in the error message', async () => {
     getByName.mockResolvedValue(
       buildDevWorkspace({
