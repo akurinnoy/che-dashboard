@@ -10,25 +10,27 @@
  *   Red Hat, Inc. - initial API and implementation
  */
 
-import { fireEvent, render, screen, within } from '@testing-library/react';
-import { History } from 'history';
+import { render, screen, within } from '@testing-library/react';
+import userEvent, { UserEvent } from '@testing-library/user-event';
+import { createHashHistory, History } from 'history';
 import React from 'react';
 import { Provider } from 'react-redux';
 import { Store } from 'redux';
 
 import { Perspective, PerspectiveContext, PerspectiveProvider } from '@/contexts/Perspective';
 import PerspectiveSwitcher from '@/Layout/Header/PerspectiveSwitcher';
+import { buildWorkspacesLocation } from '@/services/helpers/location';
 import { MockStoreBuilder } from '@/store/__mocks__/mockStore';
 
 describe('PerspectiveSwitcher', () => {
   let history: History;
+  let pushMock: jest.SpyInstance;
+  let user: UserEvent;
 
   beforeEach(() => {
-    history = {
-      push: jest.fn(),
-      replace: jest.fn(),
-      listen: jest.fn(),
-    } as unknown as History;
+    history = createHashHistory();
+    pushMock = jest.spyOn(history, 'push');
+    user = userEvent.setup();
   });
 
   test('renders nothing when the agent sandbox is disabled', () => {
@@ -39,7 +41,7 @@ describe('PerspectiveSwitcher', () => {
     expect(screen.queryByTestId('perspective-switcher-toggle')).toBeNull();
   });
 
-  test('switching to the agent space navigates and updates the perspective', () => {
+  test('switching to the agent space navigates and updates the perspective', async () => {
     const store = new MockStoreBuilder().withClusterConfig({ agentSandboxEnabled: true }).build();
 
     render(getComponent(store, history));
@@ -47,27 +49,50 @@ describe('PerspectiveSwitcher', () => {
     const toggle = screen.getByTestId('perspective-switcher-toggle');
     expect(toggle).toHaveTextContent('Workspaces');
 
-    fireEvent.click(toggle);
-    fireEvent.click(
+    await user.click(toggle);
+    await user.click(
       within(screen.getByTestId('perspective-switcher-item-agentSpace')).getByRole('menuitem'),
     );
 
-    expect(history.push).toHaveBeenCalledWith('/agents/create');
+    expect(pushMock).toHaveBeenCalledWith('/agents/create');
     expect(screen.getByTestId('perspective-probe')).toHaveTextContent('agentSpace');
+    expect(screen.getByTestId('perspective-switcher-toggle')).toHaveTextContent('Agents');
   });
 
-  test('selecting the current perspective is a no-op', () => {
+  test('switching back to the workspaces navigates and updates the perspective', async () => {
     const store = new MockStoreBuilder().withClusterConfig({ agentSandboxEnabled: true }).build();
 
     render(getComponent(store, history, 'agentSpace'));
 
-    fireEvent.click(screen.getByTestId('perspective-switcher-toggle'));
-    fireEvent.click(
+    const toggle = screen.getByTestId('perspective-switcher-toggle');
+    expect(toggle).toHaveTextContent('Agents');
+
+    await user.click(toggle);
+    await user.click(
+      within(screen.getByTestId('perspective-switcher-item-workspaces')).getByRole('menuitem'),
+    );
+
+    expect(pushMock).toHaveBeenCalledWith(buildWorkspacesLocation());
+    expect(screen.getByTestId('perspective-probe')).toHaveTextContent('workspaces');
+    expect(screen.getByTestId('perspective-switcher-toggle')).toHaveTextContent('Workspaces');
+  });
+
+  test('selecting the current perspective is a no-op', async () => {
+    const store = new MockStoreBuilder().withClusterConfig({ agentSandboxEnabled: true }).build();
+
+    render(getComponent(store, history, 'agentSpace'));
+
+    const toggle = screen.getByTestId('perspective-switcher-toggle');
+    expect(toggle).toHaveTextContent('Agents');
+
+    await user.click(toggle);
+    await user.click(
       within(screen.getByTestId('perspective-switcher-item-agentSpace')).getByRole('menuitem'),
     );
 
-    expect(history.push).not.toHaveBeenCalled();
+    expect(pushMock).not.toHaveBeenCalled();
     expect(screen.getByTestId('perspective-probe')).toHaveTextContent('agentSpace');
+    expect(screen.getByTestId('perspective-switcher-toggle')).toHaveTextContent('Agents');
   });
 });
 
