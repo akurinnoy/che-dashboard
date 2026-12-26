@@ -41,6 +41,8 @@ export type Props = {
   isCreating: boolean;
   errorMessage: string | undefined;
   onCreate: (location: string) => void;
+  /** Notified on every URL edit so the parent can drop a stale repo error. */
+  onLocationChange: (location: string) => void;
 };
 
 type State = {
@@ -75,6 +77,7 @@ class AgentImportFromGit extends React.PureComponent<Props, State> {
 
   private handleChange(location: string): void {
     this.setState({ location, validated: validatePublicHttpsLocation(location) });
+    this.props.onLocationChange(location);
   }
 
   public render(): React.JSX.Element {

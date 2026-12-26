@@ -53,7 +53,7 @@ export const AGENT_SAMPLES: readonly AgentSample[] = [
 /**
  * Returns only harnesses with a published provider.
  */
-export function getOfferedHarnesses(): AgentHarness[] {
+export function getOfferedHarnesses(): (AgentHarness & { providerName: string })[] {
   return AGENT_HARNESSES.filter(
     (harness): harness is AgentHarness & { providerName: string } =>
       harness.providerName !== undefined,

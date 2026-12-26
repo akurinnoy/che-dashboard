@@ -20,7 +20,7 @@ import devfileApi from '@/services/devfileApi';
  * Parameters for creating an agent sandbox.
  */
 export interface CreateAgentSandboxParams {
-  /** Harness identifier; sent as the provider name. */
+  /** Name of the provider backing the selected harness; sent as the provider name. */
   harness: string;
   /** Public HTTPS git repository URL; omitted for an empty /sandbox. */
   location?: string;
