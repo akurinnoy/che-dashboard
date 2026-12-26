@@ -55,6 +55,20 @@ describe('Agent Sandboxes Routes', () => {
   const listInNamespace = jest.fn(() => Promise.resolve({ items: [] as V1alpha2DevWorkspace[] }));
   const getByName = jest.fn(() => Promise.resolve(undefined as unknown as V1alpha2DevWorkspace));
 
+  const patchSandbox = {
+    metadata: { name: 'sandbox-1', namespace },
+    spec: {
+      started: true,
+      template: {
+        attributes: {
+          [AGENT_SANDBOX_WORKLOAD_KIND_ATTRIBUTE]: AGENT_SANDBOX_WORKLOAD_KIND,
+        },
+      },
+    },
+  } as unknown as V1alpha2DevWorkspace;
+  const patch = jest.fn(() => Promise.resolve({ headers: {}, devWorkspace: patchSandbox }));
+  const deleteSandbox = jest.fn(() => Promise.resolve(undefined));
+
   beforeAll(async () => {
     jest.mocked(getDevWorkspaceClient).mockImplementation((token: string) => {
       if (token === 'sa-token') {
@@ -74,6 +88,8 @@ describe('Agent Sandboxes Routes', () => {
           create,
           listInNamespace,
           getByName,
+          patch,
+          delete: deleteSandbox,
         },
       } as unknown as DevWorkspaceClient;
     });
@@ -246,5 +262,94 @@ describe('Agent Sandboxes Routes', () => {
     const body = res.json();
     expect(body.devWorkspace).toEqual(stoppedSandbox);
     expect(body.status.status).toBe(AgentSandboxStatus.STOPPED);
+  });
+
+  describe('agent sandbox lifecycle', () => {
+    test('create -> list -> start -> stop -> delete round trip', async () => {
+      // create
+      const createRes = await app
+        .inject()
+        .post(`${baseApiPath}/namespace/${namespace}/agent-sandboxes`)
+        .payload({
+          providerName: 'openai',
+          project: { repositoryUrl },
+        });
+      expect(createRes.statusCode).toEqual(200);
+      const created = create.mock.calls[0][0];
+      const sandboxName = created.metadata?.name;
+      expect(sandboxName).toBeDefined();
+
+      // list
+      listInNamespace.mockResolvedValueOnce({ items: [created] });
+      const listRes = await app
+        .inject()
+        .get(`${baseApiPath}/namespace/${namespace}/agent-sandboxes`);
+      expect(listRes.statusCode).toEqual(200);
+      expect(listRes.json().items).toHaveLength(1);
+
+      // start
+      patch.mockResolvedValueOnce({
+        headers: {},
+        devWorkspace: { ...created, spec: { ...created.spec, started: true } },
+      });
+      const startRes = await app
+        .inject()
+        .post(`${baseApiPath}/namespace/${namespace}/agent-sandboxes/${sandboxName}/start`);
+      expect(startRes.statusCode).toEqual(200);
+      expect(startRes.json().devWorkspace.spec.started).toBe(true);
+
+      // stop — the DevWorkspace still exists, only spec.started changed
+      patch.mockResolvedValueOnce({
+        headers: {},
+        devWorkspace: { ...created, spec: { ...created.spec, started: false } },
+      });
+      const stopRes = await app
+        .inject()
+        .post(`${baseApiPath}/namespace/${namespace}/agent-sandboxes/${sandboxName}/stop`);
+      expect(stopRes.statusCode).toEqual(200);
+      expect(stopRes.json().devWorkspace.spec.started).toBe(false);
+
+      // delete
+      const deleteRes = await app
+        .inject()
+        .delete(`${baseApiPath}/namespace/${namespace}/agent-sandboxes/${sandboxName}`);
+      expect(deleteRes.statusCode).toEqual(204);
+    });
+
+    test('start patches only spec.started to true', async () => {
+      const res = await app
+        .inject()
+        .post(`${baseApiPath}/namespace/${namespace}/agent-sandboxes/sandbox-1/start`);
+
+      expect(res.statusCode).toEqual(200);
+      expect(patch).toHaveBeenCalledTimes(1);
+      expect(patch).toHaveBeenCalledWith(namespace, 'sandbox-1', [
+        { op: 'replace', path: '/spec/started', value: true },
+      ]);
+    });
+
+    test('stop patches only spec.started to false', async () => {
+      const res = await app
+        .inject()
+        .post(`${baseApiPath}/namespace/${namespace}/agent-sandboxes/sandbox-1/stop`);
+
+      expect(res.statusCode).toEqual(200);
+      expect(patch).toHaveBeenCalledTimes(1);
+      expect(patch).toHaveBeenCalledWith(namespace, 'sandbox-1', [
+        { op: 'replace', path: '/spec/started', value: false },
+      ]);
+      expect(deleteSandbox).not.toHaveBeenCalled();
+    });
+
+    test('delete removes the DevWorkspace and returns 204', async () => {
+      const res = await app
+        .inject()
+        .delete(`${baseApiPath}/namespace/${namespace}/agent-sandboxes/sandbox-1`);
+
+      expect(res.statusCode).toEqual(204);
+      expect(res.body).toEqual('');
+      expect(deleteSandbox).toHaveBeenCalledTimes(1);
+      expect(deleteSandbox).toHaveBeenCalledWith(namespace, 'sandbox-1');
+    });
   });
 });

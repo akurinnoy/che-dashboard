@@ -141,5 +141,66 @@ export function registerAgentSandboxesRoutes(instance: FastifyInstance) {
         };
       },
     );
+
+    server.post(
+      `${baseApiPath}/namespace/:namespace/agent-sandboxes/:sandboxName/start`,
+      getSchema({ tags, params: namespacedSandboxSchema }),
+      async function (request: FastifyRequest, reply: FastifyReply) {
+        const { namespace, sandboxName } = request.params as restParams.INamespacedSandboxParams;
+        // `replace` is safe because every DevWorkspace created by this router
+        // carries spec.started.
+        const { headers, devWorkspace } = await getDevWorkspaceClient(
+          getToken(request),
+        ).devworkspaceApi.patch(namespace, sandboxName, [
+          { op: 'replace', path: '/spec/started', value: true },
+        ]);
+        reply
+          .headers(headers)
+          .send({ devWorkspace, status: mapDevWorkspaceToAgentSandboxStatus(devWorkspace) });
+      },
+    );
+
+    server.post(
+      `${baseApiPath}/namespace/:namespace/agent-sandboxes/:sandboxName/stop`,
+      getSchema({ tags, params: namespacedSandboxSchema }),
+      async function (request: FastifyRequest, reply: FastifyReply) {
+        const { namespace, sandboxName } = request.params as restParams.INamespacedSandboxParams;
+        // Stopping only flips spec.started; the operator keeps the sandbox
+        // gateway route.
+        const { headers, devWorkspace } = await getDevWorkspaceClient(
+          getToken(request),
+        ).devworkspaceApi.patch(namespace, sandboxName, [
+          { op: 'replace', path: '/spec/started', value: false },
+        ]);
+        reply
+          .headers(headers)
+          .send({ devWorkspace, status: mapDevWorkspaceToAgentSandboxStatus(devWorkspace) });
+      },
+    );
+
+    server.delete(
+      `${baseApiPath}/namespace/:namespace/agent-sandboxes/:sandboxName`,
+      getSchema({
+        tags,
+        params: namespacedSandboxSchema,
+        response: {
+          204: {
+            description: 'The agent sandbox DevWorkspace is successfully marked for deletion',
+            type: 'null',
+          },
+        },
+      }),
+      async function (request: FastifyRequest, reply: FastifyReply) {
+        const { namespace, sandboxName } = request.params as restParams.INamespacedSandboxParams;
+        // The DevWorkspace is deleted and the operator's finalizer performs
+        // the cleanup — the dashboard deletes nothing else.
+        await getDevWorkspaceClient(getToken(request)).devworkspaceApi.delete(
+          namespace,
+          sandboxName,
+        );
+
+        reply.code(204).send();
+      },
+    );
   });
 }
