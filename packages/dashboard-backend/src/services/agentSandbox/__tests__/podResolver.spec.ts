@@ -1,0 +1,93 @@
+/*
+ * Copyright (c) 2018-2025 Red Hat, Inc.
+ * This program and the accompanying materials are made
+ * available under the terms of the Eclipse Public License 2.0
+ * which is available at https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
+ *
+ * Contributors:
+ *   Red Hat, Inc. - initial API and implementation
+ */
+
+import { V1alpha2DevWorkspace } from '@devfile/api';
+
+import { getDevWorkspaceClient } from '@/routes/api/helpers/getDevWorkspaceClient';
+import {
+  AgentSandboxPodNotProvisionedError,
+  resolveAgentSandboxPodName,
+} from '@/services/agentSandbox/podResolver';
+
+jest.mock('@/routes/api/helpers/getDevWorkspaceClient');
+
+const getByName = jest.fn();
+const mockGetDevWorkspaceClient = getDevWorkspaceClient as jest.Mock;
+
+function buildDevWorkspace(annotations?: { [key: string]: string }): V1alpha2DevWorkspace {
+  return {
+    apiVersion: 'workspace.devfile.io/v1alpha2',
+    kind: 'DevWorkspace',
+    metadata: {
+      name: 'my-sandbox',
+      namespace: 'user-dev',
+      annotations,
+    },
+  };
+}
+
+describe('resolveAgentSandboxPodName', () => {
+  const token = 'user-token';
+  const namespace = 'user-dev';
+  const sandboxName = 'my-sandbox';
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockGetDevWorkspaceClient.mockReturnValue({
+      devworkspaceApi: { getByName },
+    });
+  });
+
+  test('resolves the pod name from the DevWorkspace annotation', async () => {
+    getByName.mockResolvedValue(
+      buildDevWorkspace({ 'controller.devfile.io/openshell-sandbox': 'sandbox-pod-1234' }),
+    );
+
+    await expect(resolveAgentSandboxPodName(token, namespace, sandboxName)).resolves.toEqual(
+      'sandbox-pod-1234',
+    );
+  });
+
+  test('fetches the DevWorkspace with the caller token', async () => {
+    getByName.mockResolvedValue(
+      buildDevWorkspace({ 'controller.devfile.io/openshell-sandbox': 'sandbox-pod-1234' }),
+    );
+
+    await resolveAgentSandboxPodName(token, namespace, sandboxName);
+
+    expect(mockGetDevWorkspaceClient).toHaveBeenCalledWith('user-token');
+    expect(getByName).toHaveBeenCalledWith('user-dev', 'my-sandbox');
+  });
+
+  test('throws AgentSandboxPodNotProvisionedError while the annotation is missing', async () => {
+    getByName.mockResolvedValue(buildDevWorkspace());
+
+    let thrown: unknown;
+    await resolveAgentSandboxPodName(token, namespace, sandboxName).catch(
+      (e: unknown) => (thrown = e),
+    );
+
+    expect(thrown).toBeInstanceOf(AgentSandboxPodNotProvisionedError);
+    const error = thrown as AgentSandboxPodNotProvisionedError;
+    expect(error.message).toContain('controller.devfile.io/openshell-sandbox');
+    expect(error.message).toContain('still provisioning');
+  });
+
+  test('propagates DevWorkspace fetch errors', async () => {
+    const fetchError = new Error('not found');
+    getByName.mockRejectedValue(fetchError);
+
+    await expect(resolveAgentSandboxPodName(token, namespace, sandboxName)).rejects.toBe(
+      fetchError,
+    );
+  });
+});
