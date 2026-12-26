@@ -75,6 +75,14 @@ describe('Agent sandbox API', () => {
 
       expect(result).toEqual(devWorkspace);
     });
+
+    it('should wrap a creation failure with a descriptive message', async () => {
+      mockPost.mockRejectedValueOnce(new Error('boom'));
+
+      await expect(createAgentSandbox('ns', { harness: 'opencode' })).rejects.toThrow(
+        'Failed to create an agent sandbox. boom',
+      );
+    });
   });
 
   describe('getAgentSandbox', () => {
@@ -90,6 +98,14 @@ describe('Agent sandbox API', () => {
 
       expect(result).toEqual(devWorkspace);
     });
+
+    it('should wrap a fetch failure with a descriptive message', async () => {
+      mockGet.mockRejectedValueOnce(new Error('boom'));
+
+      await expect(getAgentSandbox('ns', 'agent-sandbox-abcd1234')).rejects.toThrow(
+        "Failed to fetch the agent sandbox 'agent-sandbox-abcd1234'. boom",
+      );
+    });
   });
 
   describe('startAgentSandbox', () => {
@@ -103,6 +119,14 @@ describe('Agent sandbox API', () => {
       );
 
       expect(result).toEqual(devWorkspace);
+    });
+
+    it('should wrap a start failure with a descriptive message', async () => {
+      mockPost.mockRejectedValueOnce(new Error('boom'));
+
+      await expect(startAgentSandbox('ns', 'agent-sandbox-abcd1234')).rejects.toThrow(
+        "Failed to start the agent sandbox 'agent-sandbox-abcd1234'. boom",
+      );
     });
   });
 });

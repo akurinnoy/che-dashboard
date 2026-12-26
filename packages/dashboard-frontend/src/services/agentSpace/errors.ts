@@ -29,10 +29,15 @@ const GIT_RESOLVER_FAILURE_PREFIX = 'Failed to resolve data.';
  * Recognizes an error produced by the git repository validation,
  * either a raw axios error carrying an HTTP response or the plain
  * `Error` the data resolver rethrows.
+ *
+ * Only the statuses the resolver validation produces count:
+ * an axios failure of an unrelated call (e.g. a 401 from another
+ * endpoint) must not be misclassified as a repository problem.
  */
 export function isGitRepoValidationError(error: unknown): boolean {
   if (helpers.errors.includesAxiosResponse(error)) {
-    return true;
+    const status = error.response.status;
+    return status === 403 || status === 404 || status >= 500;
   }
   if (helpers.errors.isErrorLike(error)) {
     return error.message.startsWith(GIT_RESOLVER_FAILURE_PREFIX);

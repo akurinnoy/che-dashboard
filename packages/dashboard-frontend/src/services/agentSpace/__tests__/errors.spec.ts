@@ -55,6 +55,20 @@ describe('agent space errors', () => {
 
       expect(getGitRepoErrorMessage(error)).toBe(GIT_REPO_UNREACHABLE_MESSAGE);
     });
+
+    it('should report a private repository for a resolver-wrapped rejection of private addresses', () => {
+      const error = new Error(
+        'Failed to resolve data. Requests to private addresses are not allowed',
+      );
+
+      expect(getGitRepoErrorMessage(error)).toBe(GIT_REPO_PRIVATE_MESSAGE);
+    });
+
+    it('should report an unreachable repository for a resolver-wrapped 404', () => {
+      const error = new Error('Failed to resolve data. Not Found');
+
+      expect(getGitRepoErrorMessage(error)).toBe(GIT_REPO_UNREACHABLE_MESSAGE);
+    });
   });
 
   describe('isGitRepoValidationError', () => {
@@ -62,6 +76,18 @@ describe('agent space errors', () => {
       expect(
         isGitRepoValidationError(axiosError(403, 'Requests to private addresses are not allowed')),
       ).toBe(true);
+    });
+
+    it('should recognize resolver-wrapped errors', () => {
+      expect(
+        isGitRepoValidationError(
+          new Error('Failed to resolve data. Requests to private addresses are not allowed'),
+        ),
+      ).toBe(true);
+    });
+
+    it('should not recognize axios errors with an unrelated status', () => {
+      expect(isGitRepoValidationError(axiosError(401, 'Unauthorized'))).toBe(false);
     });
 
     it('should not recognize plain errors', () => {
