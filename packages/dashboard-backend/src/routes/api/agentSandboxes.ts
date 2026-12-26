@@ -123,6 +123,9 @@ export function registerAgentSandboxesRoutes(instance: FastifyInstance) {
           const serviceAccountToken = getServiceAccountToken();
           const { serverConfigApi } = getDevWorkspaceClient(serviceAccountToken);
           const cheCustomResource = await serverConfigApi.fetchCheCustomResource();
+          // The enabled flag gates only creation: existing sandboxes stay
+          // gettable, startable, stoppable and deletable while it is off, so
+          // operators can wind them down after disabling the feature.
           if (!serverConfigApi.isAgentSandboxEnabled(cheCustomResource)) {
             logger.warn('The agent sandbox feature is disabled in the cluster configuration.');
             throw new AgentSandboxValidationError(
