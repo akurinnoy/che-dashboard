@@ -633,6 +633,48 @@ describe('Agent Sandboxes Routes', () => {
       expect(res.json().status.status).toBe(AgentSandboxStatus.STARTING);
     });
 
+    test('start returns a 400 field error when the agent sandbox feature is disabled', async () => {
+      isAgentSandboxEnabled.mockReturnValueOnce(false);
+      getByName.mockResolvedValueOnce(patchSandbox);
+
+      const res = await app
+        .inject()
+        .post(`${baseApiPath}/namespace/${namespace}/agent-sandboxes/sandbox-1/start`);
+
+      expect(res.statusCode).toEqual(400);
+      expect(res.json().code).toBe('AgentSandboxDisabled');
+      expect(patch).not.toHaveBeenCalled();
+    });
+
+    test('stop and delete still work while the agent sandbox feature is disabled', async () => {
+      // The mock implementation set here would leak past this test through
+      // jest.clearAllMocks (which does not reset implementations), so it is
+      // restored in a finally block.
+      isAgentSandboxEnabled.mockReturnValue(false);
+      try {
+        getByName.mockResolvedValue(patchSandbox);
+
+        const stoppedSandbox = {
+          ...patchSandbox,
+          spec: { ...patchSandbox.spec, started: false },
+        } as unknown as V1alpha2DevWorkspace;
+        patch.mockResolvedValueOnce({ headers: {}, devWorkspace: stoppedSandbox });
+        const stopRes = await app
+          .inject()
+          .post(`${baseApiPath}/namespace/${namespace}/agent-sandboxes/sandbox-1/stop`);
+        expect(stopRes.statusCode).toEqual(200);
+        expect(patch).toHaveBeenCalledTimes(1);
+
+        const deleteRes = await app
+          .inject()
+          .delete(`${baseApiPath}/namespace/${namespace}/agent-sandboxes/sandbox-1`);
+        expect(deleteRes.statusCode).toEqual(204);
+        expect(deleteSandbox).toHaveBeenCalledTimes(1);
+      } finally {
+        isAgentSandboxEnabled.mockReturnValue(true);
+      }
+    });
+
     test('stop patches only spec.started to false', async () => {
       getByName.mockResolvedValueOnce(patchSandbox);
       const stoppedSandbox = {

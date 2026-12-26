@@ -123,9 +123,10 @@ export function registerAgentSandboxesRoutes(instance: FastifyInstance) {
           const serviceAccountToken = getServiceAccountToken();
           const { serverConfigApi } = getDevWorkspaceClient(serviceAccountToken);
           const cheCustomResource = await serverConfigApi.fetchCheCustomResource();
-          // The enabled flag gates only creation: existing sandboxes stay
-          // gettable, startable, stoppable and deletable while it is off, so
-          // operators can wind them down after disabling the feature.
+          // The enabled flag gates creation and starting: existing sandboxes
+          // stay gettable, stoppable and deletable while it is off, but not
+          // startable, so operators can wind them down after disabling the
+          // feature.
           if (!serverConfigApi.isAgentSandboxEnabled(cheCustomResource)) {
             logger.warn('The agent sandbox feature is disabled in the cluster configuration.');
             throw new AgentSandboxValidationError(
@@ -244,6 +245,19 @@ export function registerAgentSandboxesRoutes(instance: FastifyInstance) {
         const { namespace, sandboxName } = request.params as restParams.INamespacedSandboxParams;
         try {
           assertValidSandboxName(sandboxName);
+          // Starting is gated like creation (see the create route above): a
+          // disabled feature refuses the start before any cluster access.
+          const serviceAccountToken = getServiceAccountToken();
+          const { serverConfigApi } = getDevWorkspaceClient(serviceAccountToken);
+          const cheCustomResource = await serverConfigApi.fetchCheCustomResource();
+          if (!serverConfigApi.isAgentSandboxEnabled(cheCustomResource)) {
+            logger.warn('The agent sandbox feature is disabled in the cluster configuration.');
+            throw new AgentSandboxValidationError(
+              AgentSandboxErrorCode.AGENT_SANDBOX_DISABLED,
+              'The agent sandbox feature is disabled on this cluster (spec.agentSandbox.enabled).',
+            );
+          }
+
           const { devworkspaceApi } = getDevWorkspaceClient(getToken(request));
           const devWorkspace = await devworkspaceApi.getByName(namespace, sandboxName);
           assertAgentSandboxDevWorkspaceIsSandbox(devWorkspace, sandboxName);

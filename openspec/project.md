@@ -63,7 +63,7 @@ Key components:
 ### 7. Agent Sandboxes
 
 - Backend contract for agent sandboxes — OpenShell DevWorkspaces managed via a REST API (create, list, get, start, stop, delete)
-- The feature is gated by the CheCluster `spec.agentSandbox.enabled` flag on create only — existing sandboxes remain gettable, stoppable and deletable while the flag is off, so operators can wind them down; the sandbox image comes from `spec.agentSandbox.image` and must be digest-pinned
+- The feature is gated by the CheCluster `spec.agentSandbox.enabled` flag on create and start — existing sandboxes remain gettable, stoppable and deletable while the flag is off, but not startable, so operators can wind them down; the sandbox image comes from `spec.agentSandbox.image` and must be digest-pinned
 - Shared constants and DTOs in the common package: workload-kind/provider attributes, sandbox pod annotation, `AgentSandboxStatus` (Starting/Running/Stopped/Failed), failure reasons, error codes
 - DevWorkspace-to-sandbox status mapping, with `GatewayUnreachable` and `ProgressTimeout` failure reasons surfaced to the UI
 - Terminal-relay pod ownership helper: resolves the sandbox pod name from the annotation published by the DevWorkspace operator, re-resolved per use; the annotation is writable by users holding DevWorkspace update rights, so the resolver validates its shape and the relay must verify pod ownership independently
@@ -156,17 +156,17 @@ src/
 - `POST /dashboard/api/namespace/:namespace/agent-sandboxes` — creates the sandbox DevWorkspace; 200 `AgentSandbox` `{ devWorkspace, status }` (matching the house style of the other create routes); a create colliding with an existing DevWorkspace name returns 409 `SandboxAlreadyExists`
 - `GET /dashboard/api/namespace/:namespace/agent-sandboxes` — `AgentSandboxList` of OpenShell sandboxes only, with mapped statuses
 - `GET /dashboard/api/namespace/:namespace/agent-sandboxes/:sandboxName` — `AgentSandbox`
-- `POST /dashboard/api/namespace/:namespace/agent-sandboxes/:sandboxName/start` — fetches and verifies the target is an agent sandbox, then patches `spec.started` to `true`; `AgentSandbox`
+- `POST /dashboard/api/namespace/:namespace/agent-sandboxes/:sandboxName/start` — fetches and verifies the target is an agent sandbox, then patches `spec.started` to `true`; refused with 400 `AgentSandboxDisabled` while `spec.agentSandbox.enabled` is off; `AgentSandbox`
 - `POST /dashboard/api/namespace/:namespace/agent-sandboxes/:sandboxName/stop` — patches `spec.started` to `false` only (the DevWorkspace and its sandbox gateway route are kept; cleanup is the operator's); `AgentSandbox`
 - `DELETE /dashboard/api/namespace/:namespace/agent-sandboxes/:sandboxName` — 204; the operator's finalizer performs the cleanup
 
 The by-name routes validate `sandboxName` as a DNS-1123 label (max 63 characters) before any cluster access, and verify the fetched DevWorkspace's workload-kind attribute before reading or mutating it: a DevWorkspace that is not an agent sandbox yields a typed 404, so a regular IDE workspace under the same name cannot be read, patched or deleted through the agent sandbox routes. A DevWorkspace that does not exist at all propagates the Kubernetes API 404 unchanged.
 
-`spec.agentSandbox.enabled` gates only create — existing sandboxes stay gettable, stoppable and deletable while the flag is off. Request input is constrained by the JSON schema: `repositoryUrl` must be an http(s) URL, `revision` is charset-restricted because it flows into a git checkout, and `name`/`providerName` are capped at 63 characters (an over-long value gets Fastify's default 400 validation body).
+`spec.agentSandbox.enabled` gates create and start — existing sandboxes stay gettable, stoppable and deletable while the flag is off, but not startable. Request input is constrained by the JSON schema: `repositoryUrl` must be an http(s) URL, `revision` is charset-restricted because it flows into a git checkout, and `name`/`providerName` are capped at 63 characters (an over-long value gets Fastify's default 400 validation body).
 
 Agent-sandbox-specific validation failures return an `AgentSandboxErrorResponse` `{ code, message }` — 404 for `SandboxNotFound`, 409 for `SandboxAlreadyExists`, 400 for every other code — with these `AgentSandboxErrorCode` keys:
 
-- `AgentSandboxDisabled` — create only; `spec.agentSandbox.enabled` is false
+- `AgentSandboxDisabled` — create and start; `spec.agentSandbox.enabled` is false
 - `ImageNotConfigured` — create only; `spec.agentSandbox.image` is missing
 - `ImageWithoutDigest` — create only; the configured image is not digest-pinned
 - `InvalidProviderName` — create; the provider name does not match the allowed pattern
