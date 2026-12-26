@@ -223,6 +223,36 @@ describe('Agent Sandboxes Routes', () => {
     expect(fetchCheCustomResource).not.toHaveBeenCalled();
   });
 
+  test('returns a 400 field error for a 64-character sandbox name', async () => {
+    const res = await app
+      .inject()
+      .post(`${baseApiPath}/namespace/${namespace}/agent-sandboxes`)
+      .payload({
+        name: 'a'.repeat(64),
+        providerName: 'openai',
+        project: { repositoryUrl },
+      });
+
+    expect(res.statusCode).toEqual(400);
+    expect(res.json().code).toBe('InvalidSandboxName');
+    expect(fetchCheCustomResource).not.toHaveBeenCalled();
+  });
+
+  test('creates a sandbox with a 63-character name', async () => {
+    const name = 'a'.repeat(63);
+    const res = await app
+      .inject()
+      .post(`${baseApiPath}/namespace/${namespace}/agent-sandboxes`)
+      .payload({
+        name,
+        providerName: 'openai',
+        project: { repositoryUrl },
+      });
+
+    expect(res.statusCode).toEqual(200);
+    expect(create.mock.calls[0][0].metadata?.name).toBe(name);
+  });
+
   test('generates a name when the requested name is blank', async () => {
     const res = await app
       .inject()
@@ -310,8 +340,7 @@ describe('Agent Sandboxes Routes', () => {
       .inject()
       .get(`${baseApiPath}/namespace/${namespace}/agent-sandboxes/missing`);
 
-    expect(res.statusCode).not.toBe(200);
-    expect(res.statusCode).not.toBeGreaterThanOrEqual(500);
+    expect(res.statusCode).toEqual(404);
   });
 
   describe('agent sandbox lifecycle', () => {

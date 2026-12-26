@@ -153,9 +153,8 @@ export function registerAgentSandboxesRoutes(instance: FastifyInstance) {
     // re-verify the workload-kind attribute (AGENT_SANDBOX_WORKLOAD_KIND_ATTRIBUTE):
     // it returns whatever DevWorkspace matches the name, mirroring the existing
     // devworkspace routes' direct-operation style. Kubernetes RBAC already
-    // scopes access to the caller's own resources, a kind check would add a
-    // fetch round-trip per lookup, and the list endpoint is the authoritative
-    // filtered view of agent sandboxes.
+    // scopes access to the caller's own resources, and the list endpoint is
+    // the authoritative filtered view of agent sandboxes.
     server.get(
       `${baseApiPath}/namespace/:namespace/agent-sandboxes/:sandboxName`,
       getSchema({ tags, params: namespacedSandboxSchema }),
