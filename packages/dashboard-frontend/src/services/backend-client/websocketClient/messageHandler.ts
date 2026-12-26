@@ -38,11 +38,23 @@ export class WebSocketMessageHandler {
 
   /**
    * Removes a listener.
+   * Removing a listener that was never added is a no-op,
+   * and a channel with no listeners left is dropped from the map.
    */
   public removeListener(channel: api.webSocket.Channel, listener: ChannelListener): void {
-    const listeners = this.listeners.get(channel) || [];
-    listeners.splice(listeners.indexOf(listener), 1);
-    this.listeners.set(channel, listeners);
+    const listeners = this.listeners.get(channel);
+    if (listeners === undefined) {
+      return;
+    }
+
+    const index = listeners.indexOf(listener);
+    if (index !== -1) {
+      listeners.splice(index, 1);
+    }
+
+    if (listeners.length === 0) {
+      this.listeners.delete(channel);
+    }
   }
 
   /**

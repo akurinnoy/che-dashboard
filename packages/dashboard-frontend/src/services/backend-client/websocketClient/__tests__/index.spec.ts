@@ -559,5 +559,42 @@ describe('websocketClient', () => {
         websocketClient.removeChannelMessageListener(api.webSocket.Channel.EVENT, () => undefined),
       ).not.toThrow();
     });
+
+    it('should keep notifying other listeners after removing a listener that was not added', async () => {
+      const websocketClient = createClient();
+      const serverMock = new WS('ws://localhost/dashboard/api/websocket');
+
+      const listener = jest.fn();
+      const otherListener = jest.fn();
+      websocketClient.addChannelMessageListener(api.webSocket.Channel.EVENT, listener);
+      websocketClient.addChannelMessageListener(api.webSocket.Channel.EVENT, otherListener);
+
+      websocketClient.connect();
+      await serverMock.connected;
+
+      websocketClient.removeChannelMessageListener(api.webSocket.Channel.EVENT, () => undefined);
+
+      const dataMessage = JSON.stringify({
+        channel: 'event',
+        message: { eventPhase: 'ERROR', status: {} },
+      });
+      serverMock.send(dataMessage);
+      await delay(100);
+
+      expect(listener).toHaveBeenCalledTimes(1);
+      expect(otherListener).toHaveBeenCalledTimes(1);
+    });
+
+    it('should report no channel message listener after all listeners are removed', () => {
+      const websocketClient = createClient();
+
+      const listener = () => undefined;
+      websocketClient.addChannelMessageListener(api.webSocket.Channel.EVENT, listener);
+      expect(websocketClient.hasChannelMessageListener(api.webSocket.Channel.EVENT)).toBe(true);
+
+      websocketClient.removeChannelMessageListener(api.webSocket.Channel.EVENT, listener);
+
+      expect(websocketClient.hasChannelMessageListener(api.webSocket.Channel.EVENT)).toBe(false);
+    });
   });
 });

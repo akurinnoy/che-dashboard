@@ -69,6 +69,44 @@ describe('messageHandler', () => {
     ).not.toThrow();
   });
 
+  it('should keep the other listeners when removing a listener that was not added', () => {
+    const messageHandler = new WebSocketMessageHandler();
+    const listener1 = jest.fn();
+    const listener2 = jest.fn();
+
+    messageHandler.addListener(api.webSocket.Channel.EVENT, listener1);
+    messageHandler.addListener(api.webSocket.Channel.EVENT, listener2);
+
+    messageHandler.removeListener(api.webSocket.Channel.EVENT, jest.fn());
+
+    const data = {
+      channel: api.webSocket.Channel.EVENT,
+      message: {
+        eventPhase: api.webSocket.EventPhase.ADDED,
+        event: {} as CoreV1Event,
+      },
+    } as api.webSocket.EventData;
+    const messageEvent = {
+      data: JSON.stringify(data),
+    } as MessageEvent<string>;
+    messageHandler.notifyListeners(messageEvent);
+
+    expect(listener1).toHaveBeenCalledTimes(1);
+    expect(listener2).toHaveBeenCalledTimes(1);
+  });
+
+  it('should report no listener for a channel whose listeners were all removed', () => {
+    const messageHandler = new WebSocketMessageHandler();
+    const listener = jest.fn();
+
+    messageHandler.addListener(api.webSocket.Channel.EVENT, listener);
+    expect(messageHandler.hasListener(api.webSocket.Channel.EVENT)).toBe(true);
+
+    messageHandler.removeListener(api.webSocket.Channel.EVENT, listener);
+
+    expect(messageHandler.hasListener(api.webSocket.Channel.EVENT)).toBe(false);
+  });
+
   it('should not throw when no listeners to notify for a channel', () => {
     const messageHandler = new WebSocketMessageHandler();
 

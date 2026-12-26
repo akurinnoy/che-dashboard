@@ -45,6 +45,9 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
   };
 
   private watchHandle: AgentSandboxWatchHandle | undefined;
+  private isUnmounted = false;
+  /** Whether the watch already delivered a live update; once true, the initial fetch result is stale and ignored. */
+  private watchDeliveredUpdate = false;
 
   public componentDidMount(): void {
     if (!this.props.agentSandboxEnabled) {
@@ -53,16 +56,28 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
     }
 
     const { namespace, agentName } = this.props;
-    this.watchHandle = subscribeAgentSandboxWatch(namespace, agentName, devworkspace =>
-      this.setState({ devworkspace, error: undefined }),
-    );
+    this.watchHandle = subscribeAgentSandboxWatch(namespace, agentName, devworkspace => {
+      this.watchDeliveredUpdate = true;
+      this.setState({ devworkspace, error: undefined });
+    });
 
     getAgentSandbox(namespace, agentName)
-      .then(devworkspace => this.setState({ devworkspace }))
-      .catch(e => this.setState({ error: helpers.errors.getMessage(e) }));
+      .then(devworkspace => {
+        if (this.isUnmounted || this.watchDeliveredUpdate) {
+          return;
+        }
+        this.setState({ devworkspace });
+      })
+      .catch(e => {
+        if (this.isUnmounted || this.watchDeliveredUpdate) {
+          return;
+        }
+        this.setState({ error: helpers.errors.getMessage(e) });
+      });
   }
 
   public componentWillUnmount(): void {
+    this.isUnmounted = true;
     this.watchHandle?.unsubscribe();
   }
 

@@ -107,6 +107,50 @@ describe('AgentSpaceDetails', () => {
     expect(screen.queryByTestId('agent-details-status')).toBeNull();
   });
 
+  it('should ignore the fetch result when the watch already delivered an update', async () => {
+    let resolveFetch: (devworkspace: devfileApi.DevWorkspace) => void = () => undefined;
+    jest.mocked(getAgentSandbox).mockReturnValue(
+      new Promise<devfileApi.DevWorkspace>(resolve => {
+        resolveFetch = resolve;
+      }),
+    );
+
+    renderComponent(true);
+
+    const watchCallback = jest.mocked(subscribeAgentSandboxWatch).mock.calls[0][2];
+    act(() => {
+      watchCallback(buildDevWorkspace('Running'));
+    });
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status')).toHaveTextContent('Running'),
+    );
+
+    await act(async () => {
+      resolveFetch(buildDevWorkspace('Stopped'));
+    });
+
+    expect(screen.getByTestId('agent-details-status')).toHaveTextContent('Running');
+  });
+
+  it('should replace the fetch error with the status when the watch delivers an update', async () => {
+    jest.mocked(getAgentSandbox).mockRejectedValue(new Error('Failed to fetch the agent sandbox.'));
+
+    renderComponent(true);
+
+    await waitFor(() => expect(screen.getByTestId('agent-details-error')).toBeTruthy());
+
+    const watchCallback = jest.mocked(subscribeAgentSandboxWatch).mock.calls[0][2];
+    act(() => {
+      watchCallback(buildDevWorkspace('Running'));
+    });
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status')).toHaveTextContent('Running'),
+    );
+    expect(screen.queryByTestId('agent-details-error')).toBeNull();
+  });
+
   function buildDevWorkspace(phase: string): devfileApi.DevWorkspace {
     return {
       apiVersion: 'workspace.devfile.io/v1alpha2',
