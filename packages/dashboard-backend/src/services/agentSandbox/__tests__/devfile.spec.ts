@@ -69,6 +69,18 @@ describe('buildAgentSandboxDevWorkspace', () => {
     expect(devWorkspace.metadata?.namespace).toBe('user-dev');
   });
 
+  test('generates the name when it is blank', () => {
+    const devWorkspace = buildAgentSandboxDevWorkspace({
+      namespace: 'user-dev',
+      name: '   ',
+      providerName: 'openai',
+      project: { repositoryUrl: REPOSITORY_URL },
+      image: PINNED_IMAGE,
+    });
+
+    expect(devWorkspace.metadata?.name).toMatch(/^agent-sandbox-[a-f0-9]{8}$/);
+  });
+
   test('defaults started to true', () => {
     const devWorkspace = buildAgentSandboxDevWorkspace({
       namespace: 'user-dev',

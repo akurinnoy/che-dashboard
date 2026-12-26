@@ -67,4 +67,5 @@ export enum AgentSandboxErrorCode {
   UNKNOWN_WORKLOAD_KIND = 'UnknownWorkloadKind',
   WORKLOAD_KIND_IMMUTABLE = 'WorkloadKindImmutable',
   TOO_MANY_CONTAINER_COMPONENTS = 'TooManyContainerComponents',
+  INVALID_PROVIDER_NAME = 'InvalidProviderName',
 }

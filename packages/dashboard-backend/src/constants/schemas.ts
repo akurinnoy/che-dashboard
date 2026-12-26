@@ -390,6 +390,36 @@ export const namespacedWorkspaceSchema: JSONSchema7 = {
   required: ['namespace', 'workspaceName'],
 };
 
+export const namespacedSandboxSchema: JSONSchema7 = {
+  type: 'object',
+  properties: {
+    namespace: {
+      type: 'string',
+    },
+    sandboxName: {
+      type: 'string',
+    },
+  },
+  required: ['namespace', 'sandboxName'],
+};
+
+export const agentSandboxCreateSchema: JSONSchema7 = {
+  type: 'object',
+  required: ['providerName', 'project'],
+  properties: {
+    name: { type: 'string' },
+    providerName: { type: 'string' },
+    project: {
+      type: 'object',
+      required: ['repositoryUrl'],
+      properties: {
+        repositoryUrl: { type: 'string' },
+        revision: { type: 'string' },
+      },
+    },
+  },
+};
+
 export const namespacedTemplateSchema: JSONSchema7 = {
   type: 'object',
   properties: {

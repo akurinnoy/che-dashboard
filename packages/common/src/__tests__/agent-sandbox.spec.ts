@@ -89,6 +89,9 @@ describe('AgentSandboxErrorCode', () => {
     expect(AgentSandboxErrorCode.TOO_MANY_CONTAINER_COMPONENTS).toBe(
       'TooManyContainerComponents',
     );
+    expect(AgentSandboxErrorCode.INVALID_PROVIDER_NAME).toBe(
+      'InvalidProviderName',
+    );
   });
 });
 

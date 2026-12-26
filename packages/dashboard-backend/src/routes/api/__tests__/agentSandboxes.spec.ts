@@ -1,0 +1,250 @@
+/*
+ * Copyright (c) 2018-2025 Red Hat, Inc.
+ * This program and the accompanying materials are made
+ * available under the terms of the Eclipse Public License 2.0
+ * which is available at https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
+ *
+ * Contributors:
+ *   Red Hat, Inc. - initial API and implementation
+ */
+
+import { V1alpha2DevWorkspace } from '@devfile/api';
+import {
+  AGENT_SANDBOX_PROVIDER_ATTRIBUTE,
+  AGENT_SANDBOX_WORKLOAD_KIND,
+  AGENT_SANDBOX_WORKLOAD_KIND_ATTRIBUTE,
+  AgentSandboxStatus,
+} from '@eclipse-che/common';
+import { FastifyInstance } from 'fastify';
+
+import { baseApiPath } from '@/constants/config';
+import { CheClusterCustomResource, DevWorkspaceClient } from '@/devworkspaceClient';
+import { getDevWorkspaceClient } from '@/routes/api/helpers/getDevWorkspaceClient';
+import { setup, teardown } from '@/utils/appBuilder';
+
+jest.mock('../helpers/getDevWorkspaceClient.ts');
+jest.mock('../helpers/getToken.ts');
+jest.mock('../helpers/getServiceAccountToken.ts', () => ({
+  getServiceAccountToken: () => 'sa-token',
+}));
+
+describe('Agent Sandboxes Routes', () => {
+  let app: FastifyInstance;
+  const namespace = 'user-dev';
+  const pinnedImage = `quay.io/org/agent@sha256:${'a1b2c3d4'.repeat(8)}`;
+  const repositoryUrl = 'https://github.com/acme/demo.git';
+
+  const cheCustomResource = {
+    spec: {
+      agentSandbox: {
+        enabled: true,
+        image: pinnedImage,
+      },
+    },
+  } as unknown as CheClusterCustomResource;
+
+  const fetchCheCustomResource = jest.fn(() => Promise.resolve(cheCustomResource));
+  const isAgentSandboxEnabled = jest.fn(() => true);
+  const getAgentSandboxImage = jest.fn(() => pinnedImage);
+
+  const create = jest.fn((devWorkspace: V1alpha2DevWorkspace) =>
+    Promise.resolve({ headers: {}, devWorkspace }),
+  );
+  const listInNamespace = jest.fn(() => Promise.resolve({ items: [] as V1alpha2DevWorkspace[] }));
+  const getByName = jest.fn(() => Promise.resolve(undefined as unknown as V1alpha2DevWorkspace));
+
+  beforeAll(async () => {
+    jest.mocked(getDevWorkspaceClient).mockImplementation((token: string) => {
+      if (token === 'sa-token') {
+        return {
+          serverConfigApi: {
+            fetchCheCustomResource,
+            isAgentSandboxEnabled,
+            getAgentSandboxImage,
+          },
+          devWorkspaceClusterApi: {
+            watchInAllNamespaces: () => Promise.resolve(),
+          },
+        } as unknown as DevWorkspaceClient;
+      }
+      return {
+        devworkspaceApi: {
+          create,
+          listInNamespace,
+          getByName,
+        },
+      } as unknown as DevWorkspaceClient;
+    });
+
+    app = await setup({
+      env: {
+        OPENSHIFT_CONSOLE_URL: 'cluster-console-url',
+      },
+    });
+  });
+
+  afterAll(() => {
+    teardown(app);
+  });
+
+  afterEach(() => {
+    jest.clearAllMocks();
+  });
+
+  test('creates an OpenShell DevWorkspace with the configured digest-pinned image, provider and project', async () => {
+    const res = await app
+      .inject()
+      .post(`${baseApiPath}/namespace/${namespace}/agent-sandboxes`)
+      .payload({
+        providerName: 'openai',
+        project: { repositoryUrl },
+      });
+
+    expect(res.statusCode).toEqual(200);
+    expect(create).toHaveBeenCalledTimes(1);
+
+    const devWorkspace = create.mock.calls[0][0];
+    const attributes: { [key: string]: string } | undefined =
+      devWorkspace.spec?.template?.attributes;
+    expect(attributes?.[AGENT_SANDBOX_WORKLOAD_KIND_ATTRIBUTE]).toBe(AGENT_SANDBOX_WORKLOAD_KIND);
+    expect(attributes?.[AGENT_SANDBOX_PROVIDER_ATTRIBUTE]).toBe('openai');
+
+    const containers = (devWorkspace.spec?.template?.components ?? []).filter(
+      component => component.container !== undefined,
+    );
+    expect(containers).toHaveLength(1);
+    expect(containers[0].container?.image).toBe(pinnedImage);
+
+    expect(devWorkspace.spec?.template?.projects?.[0]?.git?.remotes?.origin).toBe(repositoryUrl);
+    expect(devWorkspace.spec?.started).toBe(true);
+    expect(devWorkspace.metadata?.namespace).toBe(namespace);
+
+    const body = res.json();
+    expect(body.devWorkspace).toEqual(devWorkspace);
+    expect(body.status).toEqual({ status: AgentSandboxStatus.STARTING });
+  });
+
+  test('uses the requested name when provided', async () => {
+    const res = await app
+      .inject()
+      .post(`${baseApiPath}/namespace/${namespace}/agent-sandboxes`)
+      .payload({
+        name: 'my-sandbox',
+        providerName: 'openai',
+        project: { repositoryUrl },
+      });
+
+    expect(res.statusCode).toEqual(200);
+    expect(create.mock.calls[0][0].metadata?.name).toBe('my-sandbox');
+  });
+
+  test('returns a 400 field error when the configured image is not digest-pinned', async () => {
+    getAgentSandboxImage.mockReturnValueOnce('quay.io/org/agent:latest');
+
+    const res = await app
+      .inject()
+      .post(`${baseApiPath}/namespace/${namespace}/agent-sandboxes`)
+      .payload({
+        providerName: 'openai',
+        project: { repositoryUrl },
+      });
+
+    expect(res.statusCode).toEqual(400);
+    const body = res.json();
+    expect(body.code).toBe('ImageWithoutDigest');
+    expect(typeof body.message).toBe('string');
+    expect(body.message.length).toBeGreaterThan(0);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  test('returns a 400 field error when the agent sandbox feature is disabled', async () => {
+    isAgentSandboxEnabled.mockReturnValueOnce(false);
+
+    const res = await app
+      .inject()
+      .post(`${baseApiPath}/namespace/${namespace}/agent-sandboxes`)
+      .payload({
+        providerName: 'openai',
+        project: { repositoryUrl },
+      });
+
+    expect(res.statusCode).toEqual(400);
+    expect(res.json().code).toBe('AgentSandboxDisabled');
+  });
+
+  test.each([[''], ['bad name!']])(
+    'returns a 400 field error for an invalid provider name %s',
+    async (providerName: string) => {
+      const res = await app
+        .inject()
+        .post(`${baseApiPath}/namespace/${namespace}/agent-sandboxes`)
+        .payload({
+          providerName,
+          project: { repositoryUrl },
+        });
+
+      expect(res.statusCode).toEqual(400);
+      expect(res.json().code).toBe('InvalidProviderName');
+    },
+  );
+
+  test('lists only OpenShell sandboxes with mapped statuses', async () => {
+    const runningSandbox = {
+      metadata: { name: 'sandbox-1', namespace },
+      spec: {
+        started: true,
+        template: {
+          attributes: {
+            [AGENT_SANDBOX_WORKLOAD_KIND_ATTRIBUTE]: AGENT_SANDBOX_WORKLOAD_KIND,
+          },
+        },
+      },
+      status: {
+        conditions: [{ type: 'Ready', status: 'True' }],
+      },
+    } as unknown as V1alpha2DevWorkspace;
+    const regularWorkspace = {
+      metadata: { name: 'regular', namespace },
+      spec: {
+        started: true,
+        template: {},
+      },
+    } as unknown as V1alpha2DevWorkspace;
+    listInNamespace.mockResolvedValueOnce({
+      items: [runningSandbox, regularWorkspace],
+    });
+
+    const res = await app.inject().get(`${baseApiPath}/namespace/${namespace}/agent-sandboxes`);
+
+    expect(res.statusCode).toEqual(200);
+    const body = res.json();
+    expect(body.items).toHaveLength(1);
+    expect(body.items[0].status.status).toBe(AgentSandboxStatus.RUNNING);
+  });
+
+  test('returns the sandbox with its mapped status', async () => {
+    const stoppedSandbox = {
+      metadata: { name: 'sandbox-1', namespace },
+      spec: {
+        started: false,
+        template: {
+          attributes: {
+            [AGENT_SANDBOX_WORKLOAD_KIND_ATTRIBUTE]: AGENT_SANDBOX_WORKLOAD_KIND,
+          },
+        },
+      },
+    } as unknown as V1alpha2DevWorkspace;
+    getByName.mockResolvedValueOnce(stoppedSandbox);
+
+    const res = await app
+      .inject()
+      .get(`${baseApiPath}/namespace/${namespace}/agent-sandboxes/sandbox-1`);
+
+    expect(res.statusCode).toEqual(200);
+    const body = res.json();
+    expect(body.devWorkspace).toEqual(stoppedSandbox);
+    expect(body.status.status).toBe(AgentSandboxStatus.STOPPED);
+  });
+});

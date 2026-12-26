@@ -72,7 +72,7 @@ export function buildAgentSandboxDevWorkspace(
     apiVersion: 'workspace.devfile.io/v1alpha2',
     kind: 'DevWorkspace',
     metadata: {
-      name: params.name ?? generateAgentSandboxName(),
+      name: params.name?.trim() ? params.name : generateAgentSandboxName(),
       namespace: params.namespace,
     },
     spec: {
