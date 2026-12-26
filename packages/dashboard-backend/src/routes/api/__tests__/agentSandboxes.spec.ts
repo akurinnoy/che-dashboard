@@ -21,6 +21,7 @@ import { FastifyInstance } from 'fastify';
 
 import { baseApiPath } from '@/constants/config';
 import { CheClusterCustomResource, DevWorkspaceClient } from '@/devworkspaceClient';
+import { createError } from '@/devworkspaceClient/services/helpers/createError';
 import { getDevWorkspaceClient } from '@/routes/api/helpers/getDevWorkspaceClient';
 import * as getTokenModule from '@/routes/api/helpers/getToken';
 import { createFastifyError } from '@/services/helpers';
@@ -55,7 +56,12 @@ describe('Agent Sandboxes Routes', () => {
     Promise.resolve({ headers: {}, devWorkspace }),
   );
   const listInNamespace = jest.fn(() => Promise.resolve({ items: [] as V1alpha2DevWorkspace[] }));
-  const getByName = jest.fn(() => Promise.resolve(undefined as unknown as V1alpha2DevWorkspace));
+  // Fails loudly when a test forgets to configure the fetch mock: resolving
+  // undefined here would surface as a confusing TypeError deep in the status
+  // mapper instead of pointing at the missing mock setup.
+  const getByName = jest.fn<Promise<V1alpha2DevWorkspace>, [string, string]>(() =>
+    Promise.reject(new Error('getByName mock not configured for this test')),
+  );
 
   const patchSandbox = {
     metadata: { name: 'sandbox-1', namespace },
@@ -262,6 +268,37 @@ describe('Agent Sandboxes Routes', () => {
     expect(res.json().message).not.toContain('\n');
   });
 
+  test('creates a sandbox with a 63-character provider name', async () => {
+    const res = await app
+      .inject()
+      .post(`${baseApiPath}/namespace/${namespace}/agent-sandboxes`)
+      .payload({
+        providerName: 'a'.repeat(63),
+        project: { repositoryUrl },
+      });
+
+    expect(res.statusCode).toEqual(200);
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  test('returns a 400 for a 64-character provider name', async () => {
+    // Rejected by the JSON schema (maxLength 63), so the body is Fastify's
+    // default validation error rather than a typed field error.
+    const res = await app
+      .inject()
+      .post(`${baseApiPath}/namespace/${namespace}/agent-sandboxes`)
+      .payload({
+        providerName: 'a'.repeat(64),
+        project: { repositoryUrl },
+      });
+
+    expect(res.statusCode).toEqual(400);
+    // Fastify's default validation error carries its own error code, not a
+    // typed agent sandbox field-error code.
+    expect(res.json().code).toBe('FST_ERR_VALIDATION');
+    expect(create).not.toHaveBeenCalled();
+  });
+
   test.each([
     ['an empty repository URL', { repositoryUrl: '' }],
     ['a non-http repository URL', { repositoryUrl: 'javascript:alert(1)' }],
@@ -423,8 +460,19 @@ describe('Agent Sandboxes Routes', () => {
         template: {},
       },
     } as unknown as V1alpha2DevWorkspace;
+    const wrongKindWorkspace = {
+      metadata: { name: 'wrong-kind', namespace },
+      spec: {
+        started: true,
+        template: {
+          attributes: {
+            [AGENT_SANDBOX_WORKLOAD_KIND_ATTRIBUTE]: 'regular',
+          },
+        },
+      },
+    } as unknown as V1alpha2DevWorkspace;
     listInNamespace.mockResolvedValueOnce({
-      items: [runningSandbox, regularWorkspace],
+      items: [runningSandbox, regularWorkspace, wrongKindWorkspace],
     });
 
     const res = await app.inject().get(`${baseApiPath}/namespace/${namespace}/agent-sandboxes`);
@@ -433,6 +481,28 @@ describe('Agent Sandboxes Routes', () => {
     const body = res.json();
     expect(body.items).toHaveLength(1);
     expect(body.items[0].status.status).toBe(AgentSandboxStatus.RUNNING);
+  });
+
+  test('returns a typed 404 when the DevWorkspace carries a different workload kind', async () => {
+    const wrongKindWorkspace = {
+      metadata: { name: 'wrong-kind', namespace },
+      spec: {
+        started: true,
+        template: {
+          attributes: {
+            [AGENT_SANDBOX_WORKLOAD_KIND_ATTRIBUTE]: 'regular',
+          },
+        },
+      },
+    } as unknown as V1alpha2DevWorkspace;
+    getByName.mockResolvedValueOnce(wrongKindWorkspace);
+
+    const res = await app
+      .inject()
+      .get(`${baseApiPath}/namespace/${namespace}/agent-sandboxes/wrong-kind`);
+
+    expect(res.statusCode).toEqual(404);
+    expect(res.json().code).toBe('SandboxNotFound');
   });
 
   test('returns the sandbox with its mapped status', async () => {
@@ -460,13 +530,19 @@ describe('Agent Sandboxes Routes', () => {
   });
 
   test('propagates the error of a missing sandbox instead of returning 200', async () => {
-    // The devworkspace client rejects on not-found; createError preserves the
-    // Kubernetes status code on the wrapped error.
+    // The devworkspace client rejects on not-found; the production
+    // createError wrapper preserves the Kubernetes status code on the
+    // wrapped error, so the rejection is built through it.
     getByName.mockRejectedValueOnce(
-      Object.assign(new Error('Unable to get devworkspace user-dev/missing: not found'), {
-        name: 'DevWorkspaceClientError',
-        statusCode: 404,
-      }),
+      createError(
+        Object.assign(new Error('"devworkspaces.workspace.devfile.io" not found'), {
+          code: 404,
+          headers: {},
+          body: { reason: 'NotFound' },
+        }),
+        'CUSTOM_OBJECTS_API_ERROR',
+        `Unable to get devworkspace ${namespace}/missing`,
+      ),
     );
 
     const res = await app
