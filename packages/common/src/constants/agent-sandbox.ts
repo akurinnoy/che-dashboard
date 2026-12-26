@@ -83,4 +83,8 @@ export enum AgentSandboxErrorCode {
   INVALID_PROVIDER_NAME = 'InvalidProviderName',
   /** The requested sandbox name is not a valid DNS-1123 label */
   INVALID_SANDBOX_NAME = 'InvalidSandboxName',
+  /** No agent sandbox exists under the requested name (typed 404) */
+  SANDBOX_NOT_FOUND = 'SandboxNotFound',
+  /** An agent sandbox (or another DevWorkspace) already exists under the requested name (typed 409) */
+  SANDBOX_ALREADY_EXISTS = 'SandboxAlreadyExists',
 }

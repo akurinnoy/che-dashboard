@@ -95,6 +95,10 @@ describe('AgentSandboxErrorCode', () => {
     expect(AgentSandboxErrorCode.INVALID_SANDBOX_NAME).toBe(
       'InvalidSandboxName',
     );
+    expect(AgentSandboxErrorCode.SANDBOX_NOT_FOUND).toBe('SandboxNotFound');
+    expect(AgentSandboxErrorCode.SANDBOX_ALREADY_EXISTS).toBe(
+      'SandboxAlreadyExists',
+    );
   });
 });
 
