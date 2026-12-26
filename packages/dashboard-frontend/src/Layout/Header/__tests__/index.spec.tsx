@@ -14,7 +14,10 @@ import { Brand } from '@patternfly/react-core';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { createHashHistory } from 'history';
 import React from 'react';
+import { Provider } from 'react-redux';
 import renderer from 'react-test-renderer';
+
+import { MockStoreBuilder } from '@/store/__mocks__/mockStore';
 
 import { Header } from '..';
 
@@ -35,8 +38,14 @@ describe('Page header', () => {
   const isHeaderVisible = true;
   const history = createHashHistory();
 
+  // the masthead hosts the connected PerspectiveSwitcher; with the agent
+  // sandbox disabled it renders nothing, keeping the snapshot stable
+  const store = new MockStoreBuilder().withClusterConfig({ agentSandboxEnabled: false }).build();
+
   const component = (
-    <Header history={history} isVisible={isHeaderVisible} logo={logo} logout={mockLogout} />
+    <Provider store={store}>
+      <Header history={history} isVisible={isHeaderVisible} logo={logo} logout={mockLogout} />
+    </Provider>
   );
 
   beforeEach(() => {
