@@ -32,6 +32,8 @@ import { buildAgentSandboxDevWorkspace } from '@/services/agentSandbox/devfile';
 import {
   AgentSandboxValidationError,
   isAgentSandboxValidationError,
+  isDevWorkspaceNameCollisionError,
+  sanitizeForErrorMessage,
 } from '@/services/agentSandbox/errors';
 import { mapDevWorkspaceToAgentSandboxStatus } from '@/services/agentSandbox/status';
 import {
@@ -40,10 +42,13 @@ import {
   validateAgentSandboxDevWorkspace,
 } from '@/services/agentSandbox/validation';
 import { getSchema } from '@/services/helpers';
+import { logger } from '@/utils/logger';
 
 const tags = ['Agent Sandbox'];
 
-// Syntactic check only — provider catalog membership is validated by the operator.
+// Syntactic check only — provider names are pass-through values validated
+// syntactically here; the authoritative validation happens outside the
+// dashboard when the sandbox starts.
 const PROVIDER_NAME_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}$/;
 
 // DNS-1123 label: the format the generated sandbox names use, and what the
@@ -69,19 +74,23 @@ export function registerAgentSandboxesRoutes(instance: FastifyInstance) {
         const { name: rawName, providerName, project } = request.body as AgentSandboxCreateRequest;
         // A blank name means "generate one" — only non-blank names are validated.
         const name = rawName?.trim();
+        // Authentication comes first: an unauthenticated request must get a 401
+        // before any cluster access, so the response cannot disclose feature
+        // state derived from the cluster configuration.
+        const token = getToken(request);
 
         try {
           if (!PROVIDER_NAME_PATTERN.test(providerName)) {
             throw new AgentSandboxValidationError(
               AgentSandboxErrorCode.INVALID_PROVIDER_NAME,
-              `The provider name "${providerName}" is invalid: it must start with an alphanumeric character and contain only letters, digits, dots, underscores and hyphens (max 63 characters).`,
+              `The provider name "${sanitizeForErrorMessage(providerName)}" is invalid: it must start with an alphanumeric character and contain only letters, digits, dots, underscores and hyphens (max 63 characters).`,
             );
           }
 
           if (name && (!SANDBOX_NAME_PATTERN.test(name) || name.length > SANDBOX_NAME_MAX_LENGTH)) {
             throw new AgentSandboxValidationError(
               AgentSandboxErrorCode.INVALID_SANDBOX_NAME,
-              `The sandbox name "${name}" is invalid: it must be a DNS-1123 label (lowercase alphanumeric characters or "-", starting and ending with an alphanumeric, max 63 characters).`,
+              `The sandbox name "${sanitizeForErrorMessage(name)}" is invalid: it must be a DNS-1123 label (lowercase alphanumeric characters or "-", starting and ending with an alphanumeric, max 63 characters).`,
             );
           }
 
@@ -89,6 +98,7 @@ export function registerAgentSandboxesRoutes(instance: FastifyInstance) {
           const { serverConfigApi } = getDevWorkspaceClient(serviceAccountToken);
           const cheCustomResource = await serverConfigApi.fetchCheCustomResource();
           if (!serverConfigApi.isAgentSandboxEnabled(cheCustomResource)) {
+            logger.warn('The agent sandbox feature is disabled in the cluster configuration.');
             throw new AgentSandboxValidationError(
               AgentSandboxErrorCode.AGENT_SANDBOX_DISABLED,
               'The agent sandbox feature is disabled on this cluster (spec.agentSandbox.enabled).',
@@ -108,11 +118,18 @@ export function registerAgentSandboxesRoutes(instance: FastifyInstance) {
           });
 
           // Defensive: the builder output is valid by construction; this wires the
-          // pre-validation contract for future update flows.
-          validateAgentSandboxDevWorkspace(devWorkspace);
+          // pre-validation contract for future update flows. A failure here means
+          // a builder regression, so it is logged server-side before surfacing
+          // as a client-facing 400.
+          try {
+            validateAgentSandboxDevWorkspace(devWorkspace);
+          } catch (error) {
+            logger.warn(error, 'The generated agent sandbox DevWorkspace failed pre-validation');
+            throw error;
+          }
 
           const { headers, devWorkspace: created } = await getDevWorkspaceClient(
-            getToken(request),
+            token,
           ).devworkspaceApi.create(devWorkspace, namespace);
 
           reply
@@ -121,6 +138,13 @@ export function registerAgentSandboxesRoutes(instance: FastifyInstance) {
         } catch (error) {
           if (isAgentSandboxValidationError(error)) {
             reply.code(400).send({ code: error.code, message: error.message });
+            return;
+          }
+          if (isDevWorkspaceNameCollisionError(error)) {
+            reply.code(409).send({
+              code: AgentSandboxErrorCode.SANDBOX_ALREADY_EXISTS,
+              message: 'An agent sandbox with this name already exists in the namespace.',
+            });
             return;
           }
           throw error;

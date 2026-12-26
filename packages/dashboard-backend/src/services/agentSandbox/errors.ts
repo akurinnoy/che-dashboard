@@ -28,3 +28,30 @@ export function isAgentSandboxValidationError(
 ): error is AgentSandboxValidationError {
   return error instanceof AgentSandboxValidationError;
 }
+
+/**
+ * Makes a user-supplied value safe to interpolate into an error message:
+ * removes control characters and truncates it to 64 characters, so a hostile
+ * or oversized input cannot inject line breaks or flood the response.
+ */
+export function sanitizeForErrorMessage(value: string): string {
+  // Control characters are removed deliberately — this is the sanitizer's
+  // purpose, so the lint rule does not apply here.
+  // eslint-disable-next-line no-control-regex
+  return value.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 64);
+}
+
+/**
+ * Narrow structural check for a DevWorkspace name-collision error: the
+ * Kubernetes API rejects a create whose metadata.name already exists with a
+ * 409 status code, which the devworkspace client wraps preserving the code.
+ */
+export function isDevWorkspaceNameCollisionError(
+  error: unknown,
+): error is Error & { statusCode: number } {
+  return (
+    error instanceof Error &&
+    error.name === 'DevWorkspaceClientError' &&
+    (error as { statusCode?: unknown }).statusCode === 409
+  );
+}

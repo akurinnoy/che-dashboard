@@ -20,6 +20,7 @@ import {
 import {
   AgentSandboxValidationError,
   isAgentSandboxValidationError,
+  sanitizeForErrorMessage,
 } from '@/services/agentSandbox/errors';
 import {
   assertAgentSandboxImagePinned,
@@ -81,6 +82,56 @@ describe('assertAgentSandboxImagePinned', () => {
       }
     },
   );
+
+  describe('digest reference anchoring', () => {
+    const DIGEST = 'a1b2c3d4'.repeat(8);
+
+    test('accepts a reference with a tag before the digest', () => {
+      const image = `quay.io/org/agent:v1.2@sha256:${DIGEST}`;
+      expect(assertAgentSandboxImagePinned(image)).toBe(image);
+    });
+
+    test('accepts a reference with a registry port', () => {
+      const image = `localhost:5000/org/agent@sha256:${DIGEST}`;
+      expect(assertAgentSandboxImagePinned(image)).toBe(image);
+    });
+
+    test.each([
+      ['an uppercase hex digest', `quay.io/org/agent@sha256:${DIGEST.toUpperCase()}`],
+      ['a bare digest with no reference before it', `@sha256:${DIGEST}`],
+      ['a reference containing spaces', `bad image@sha256:${DIGEST}`],
+      ['a reference with a trailing newline', `quay.io/org/agent@sha256:${DIGEST}\n`],
+    ])('throws for %s', (_label: string, image: string) => {
+      try {
+        assertAgentSandboxImagePinned(image);
+        fail('expected assertAgentSandboxImagePinned to throw');
+      } catch (e) {
+        expect(isAgentSandboxValidationError(e)).toBe(true);
+        expect((e as AgentSandboxValidationError).code).toBe(
+          AgentSandboxErrorCode.IMAGE_WITHOUT_DIGEST,
+        );
+      }
+    });
+  });
+});
+
+describe('sanitizeForErrorMessage', () => {
+  test('truncates the value to 64 characters', () => {
+    const long = 'x'.repeat(100);
+    const sanitized = sanitizeForErrorMessage(long);
+    expect(sanitized).toHaveLength(64);
+    expect(sanitized).toBe(long.slice(0, 64));
+  });
+
+  test('removes control characters', () => {
+    expect(sanitizeForErrorMessage('openai\nEVIL')).toBe('openaiEVIL');
+    expect(sanitizeForErrorMessage('openai\u0007EVIL')).toBe('openaiEVIL');
+    expect(sanitizeForErrorMessage('openai\u007fEVIL')).toBe('openaiEVIL');
+  });
+
+  test('leaves a short clean value untouched', () => {
+    expect(sanitizeForErrorMessage('openai')).toBe('openai');
+  });
 });
 
 describe('isAgentSandboxValidationError', () => {
@@ -161,6 +212,27 @@ describe('validateAgentSandboxDevWorkspace', () => {
     });
     const existing = buildDevWorkspace({
       attributes: { [AGENT_SANDBOX_WORKLOAD_KIND_ATTRIBUTE]: 'regular' },
+      devworkspaceId: 'workspace-id',
+    });
+    try {
+      validateAgentSandboxDevWorkspace(devWorkspace, existing);
+      fail('expected validateAgentSandboxDevWorkspace to throw');
+    } catch (e) {
+      expect(isAgentSandboxValidationError(e)).toBe(true);
+      expect((e as AgentSandboxValidationError).code).toBe(
+        AgentSandboxErrorCode.WORKLOAD_KIND_IMMUTABLE,
+      );
+    }
+  });
+
+  test('throws when a provisioned existing workspace carries no workload kind attribute', () => {
+    // Converting a provisioned non-sandbox DevWorkspace into a sandbox is
+    // rejected by design — delete and recreate instead.
+    const devWorkspace = buildDevWorkspace({
+      attributes: { [AGENT_SANDBOX_WORKLOAD_KIND_ATTRIBUTE]: AGENT_SANDBOX_WORKLOAD_KIND },
+      components: [{ name: 'agent', container: {} }],
+    });
+    const existing = buildDevWorkspace({
       devworkspaceId: 'workspace-id',
     });
     try {

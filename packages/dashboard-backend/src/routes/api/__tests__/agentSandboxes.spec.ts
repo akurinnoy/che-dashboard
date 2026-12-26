@@ -22,6 +22,8 @@ import { FastifyInstance } from 'fastify';
 import { baseApiPath } from '@/constants/config';
 import { CheClusterCustomResource, DevWorkspaceClient } from '@/devworkspaceClient';
 import { getDevWorkspaceClient } from '@/routes/api/helpers/getDevWorkspaceClient';
+import * as getTokenModule from '@/routes/api/helpers/getToken';
+import { createFastifyError } from '@/services/helpers';
 import { setup, teardown } from '@/utils/appBuilder';
 
 jest.mock('../helpers/getDevWorkspaceClient.ts');
@@ -172,6 +174,27 @@ describe('Agent Sandboxes Routes', () => {
     expect(body.code).toBe('ImageWithoutDigest');
     expect(typeof body.message).toBe('string');
     expect(body.message.length).toBeGreaterThan(0);
+    // The configured image value must not be echoed back to the client.
+    expect(body.message).not.toContain('quay.io/org/agent:latest');
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  test('returns a 401 before any cluster access when the request carries no bearer token', async () => {
+    // The manual mock hides the real behavior; reproduce it for this request.
+    jest.spyOn(getTokenModule, 'getToken').mockImplementationOnce(() => {
+      throw createFastifyError('FST_UNAUTHORIZED', 'Bearer Token Authorization is required', 401);
+    });
+
+    const res = await app
+      .inject()
+      .post(`${baseApiPath}/namespace/${namespace}/agent-sandboxes`)
+      .payload({
+        providerName: 'openai',
+        project: { repositoryUrl },
+      });
+
+    expect(res.statusCode).toEqual(401);
+    expect(fetchCheCustomResource).not.toHaveBeenCalled();
     expect(create).not.toHaveBeenCalled();
   });
 
@@ -208,6 +231,82 @@ describe('Agent Sandboxes Routes', () => {
     },
   );
 
+  test('does not echo a raw newline in the provider name error message', async () => {
+    const res = await app
+      .inject()
+      .post(`${baseApiPath}/namespace/${namespace}/agent-sandboxes`)
+      .payload({
+        providerName: 'openai\nEVIL',
+        project: { repositoryUrl },
+      });
+
+    expect(res.statusCode).toEqual(400);
+    expect(res.json().code).toBe('InvalidProviderName');
+    expect(res.json().message).not.toContain('\n');
+  });
+
+  test.each([
+    ['an empty repository URL', { repositoryUrl: '' }],
+    ['a non-http repository URL', { repositoryUrl: 'javascript:alert(1)' }],
+    ['a revision with a leading hyphen', { repositoryUrl, revision: '-evil' }],
+  ])(
+    'returns a 400 for %s',
+    async (_label: string, project: { repositoryUrl: string; revision?: string }) => {
+      const res = await app
+        .inject()
+        .post(`${baseApiPath}/namespace/${namespace}/agent-sandboxes`)
+        .payload({
+          providerName: 'openai',
+          project,
+        });
+
+      expect(res.statusCode).toEqual(400);
+      expect(create).not.toHaveBeenCalled();
+    },
+  );
+
+  test('creates a sandbox with a revision', async () => {
+    const res = await app
+      .inject()
+      .post(`${baseApiPath}/namespace/${namespace}/agent-sandboxes`)
+      .payload({
+        providerName: 'openai',
+        project: { repositoryUrl, revision: 'feature/x.1' },
+      });
+
+    expect(res.statusCode).toEqual(200);
+    expect(create.mock.calls[0][0].spec?.template?.projects?.[0]?.git?.checkoutFrom?.revision).toBe(
+      'feature/x.1',
+    );
+  });
+
+  test('returns a typed 409 when a DevWorkspace already exists under the name', async () => {
+    create.mockRejectedValueOnce(
+      Object.assign(
+        new Error('Unable to create devworkspace user-dev/my-sandbox: already exists'),
+        {
+          name: 'DevWorkspaceClientError',
+          statusCode: 409,
+        },
+      ),
+    );
+
+    const res = await app
+      .inject()
+      .post(`${baseApiPath}/namespace/${namespace}/agent-sandboxes`)
+      .payload({
+        name: 'my-sandbox',
+        providerName: 'openai',
+        project: { repositoryUrl },
+      });
+
+    expect(res.statusCode).toEqual(409);
+    const body = res.json();
+    expect(body.code).toBe('SandboxAlreadyExists');
+    expect(typeof body.message).toBe('string');
+    expect(body.message.length).toBeGreaterThan(0);
+  });
+
   test('returns a 400 field error for an invalid sandbox name', async () => {
     const res = await app
       .inject()
@@ -223,7 +322,25 @@ describe('Agent Sandboxes Routes', () => {
     expect(fetchCheCustomResource).not.toHaveBeenCalled();
   });
 
-  test('returns a 400 field error for a 64-character sandbox name', async () => {
+  test('does not echo a raw newline in the sandbox name error message', async () => {
+    const res = await app
+      .inject()
+      .post(`${baseApiPath}/namespace/${namespace}/agent-sandboxes`)
+      .payload({
+        name: 'bad\nname',
+        providerName: 'openai',
+        project: { repositoryUrl },
+      });
+
+    expect(res.statusCode).toEqual(400);
+    expect(res.json().code).toBe('InvalidSandboxName');
+    expect(res.json().message).not.toContain('\n');
+    expect(fetchCheCustomResource).not.toHaveBeenCalled();
+  });
+
+  test('returns a 400 for a 64-character sandbox name', async () => {
+    // Rejected by the JSON schema (maxLength 63), so the body is Fastify's
+    // default validation error rather than a typed field error.
     const res = await app
       .inject()
       .post(`${baseApiPath}/namespace/${namespace}/agent-sandboxes`)
@@ -234,8 +351,7 @@ describe('Agent Sandboxes Routes', () => {
       });
 
     expect(res.statusCode).toEqual(400);
-    expect(res.json().code).toBe('InvalidSandboxName');
-    expect(fetchCheCustomResource).not.toHaveBeenCalled();
+    expect(create).not.toHaveBeenCalled();
   });
 
   test('creates a sandbox with a 63-character name', async () => {

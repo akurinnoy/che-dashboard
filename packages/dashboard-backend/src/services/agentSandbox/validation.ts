@@ -18,20 +18,30 @@ import {
 } from '@eclipse-che/common';
 
 import { AgentSandboxValidationError } from '@/services/agentSandbox/errors';
+import { logger } from '@/utils/logger';
 
-const IMAGE_DIGEST_PATTERN = /@sha256:[a-f0-9]{64}$/i;
+// Fully anchored digest-pinned image reference: a registry host (optionally
+// with a port) and repository path segments, an optional tag, and a sha256
+// digest. Policy decisions: a tag before the digest is allowed (tag@digest
+// still pins the content), and only sha256 digests are accepted (lowercase
+// hex). The (?![\s\S]) end anchor rejects any trailing content, including a
+// trailing newline.
+const IMAGE_DIGEST_PATTERN =
+  /^[a-z0-9]+(?:[._-][a-z0-9]+)*(?::\d{1,5})?(?:\/[a-z0-9]+(?:[._-][a-z0-9]+)*)*(?::[a-zA-Z0-9_][a-zA-Z0-9._-]{0,127})?@sha256:[a-f0-9]{64}(?![\s\S])/;
 
 /**
  * Returns the configured agent sandbox image after checking it is pinned by
  * digest. The image always comes from cluster configuration, never from user
  * input, so an unpinned reference is a server misconfiguration rather than a
- * client error in the request payload.
+ * client error in the request payload. The configured value is logged
+ * server-side and never echoed back to the client.
  *
  * Throws an {@link AgentSandboxValidationError} when the image is missing or
  * not pinned by digest.
  */
 export function assertAgentSandboxImagePinned(image: string | undefined): string {
   if (!image) {
+    logger.warn('The agent sandbox image is not configured in the cluster configuration.');
     throw new AgentSandboxValidationError(
       AgentSandboxErrorCode.IMAGE_NOT_CONFIGURED,
       'The agent sandbox image is not configured. Set spec.agentSandbox.image in the CheCluster custom resource.',
@@ -39,9 +49,10 @@ export function assertAgentSandboxImagePinned(image: string | undefined): string
   }
 
   if (!IMAGE_DIGEST_PATTERN.test(image)) {
+    logger.warn(`The configured agent sandbox image "${image}" is not pinned by digest.`);
     throw new AgentSandboxValidationError(
       AgentSandboxErrorCode.IMAGE_WITHOUT_DIGEST,
-      `The configured agent sandbox image "${image}" is not pinned by digest. Set spec.agentSandbox.image to a digest-pinned reference such as "quay.io/org/agent@sha256:<digest>".`,
+      'The configured agent sandbox image is not pinned by digest. Set spec.agentSandbox.image to a digest-pinned reference such as "quay.io/org/agent@sha256:<digest>".',
     );
   }
 
@@ -64,10 +75,18 @@ export function getAgentSandboxWorkloadKind(
  * cluster. The checks mirror what the operator's webhook rejects anyway, so
  * the UI gets a field error instead of a 500 from a failed request.
  *
- * Boundary: a devfile with zero container components currently passes this
- * pre-validation — the operator's webhook rejects it on the cluster side. The
- * builder always emits exactly one container component, so the case only
+ * Builder invariant: the dashboard's builder always emits exactly one
+ * container component named `sandbox`, so a freshly built DevWorkspace passes
+ * by construction. Boundary: a devfile with zero container components
+ * intentionally passes this pre-validation — only more than one container
+ * component is rejected here, because the operator's webhook rejects zero
+ * components server-side and the builder always emits one, so the case only
  * arises in future update flows.
+ *
+ * The `existing` branch deliberately rejects converting a provisioned
+ * non-sandbox DevWorkspace into a sandbox: WORKLOAD_KIND_IMMUTABLE fires when
+ * `existing` has a devworkspaceId and its workload-kind attribute is missing
+ * or different. Delete the DevWorkspace and create a new one instead.
  *
  * Throws an {@link AgentSandboxValidationError} when the DevWorkspace is not a
  * valid agent sandbox.
