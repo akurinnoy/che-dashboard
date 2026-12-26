@@ -14,6 +14,7 @@ import { V1alpha2DevWorkspace } from '@devfile/api';
 
 import { getDevWorkspaceClient } from '@/routes/api/helpers/getDevWorkspaceClient';
 import {
+  AgentSandboxPodAnnotationInvalidError,
   AgentSandboxPodNotProvisionedError,
   resolveAgentSandboxPodName,
 } from '@/services/agentSandbox/podResolver';
@@ -102,5 +103,50 @@ describe('resolveAgentSandboxPodName', () => {
     await expect(resolveAgentSandboxPodName(token, namespace, sandboxName)).rejects.toBe(
       fetchError,
     );
+  });
+
+  test('resolves a dotted DNS-1123 subdomain pod name', async () => {
+    getByName.mockResolvedValue(
+      buildDevWorkspace({
+        'controller.devfile.io/openshell-sandbox': 'sandbox-pod-1234.user-dev.svc.cluster.local',
+      }),
+    );
+
+    await expect(resolveAgentSandboxPodName(token, namespace, sandboxName)).resolves.toEqual(
+      'sandbox-pod-1234.user-dev.svc.cluster.local',
+    );
+  });
+
+  test('throws a typed error when the annotation holds an invalid pod name', async () => {
+    getByName.mockResolvedValue(
+      buildDevWorkspace({ 'controller.devfile.io/openshell-sandbox': 'NotAValidPodName!' }),
+    );
+
+    let thrown: unknown;
+    await resolveAgentSandboxPodName(token, namespace, sandboxName).catch(
+      (e: unknown) => (thrown = e),
+    );
+
+    expect(thrown).toBeInstanceOf(AgentSandboxPodAnnotationInvalidError);
+    const error = thrown as AgentSandboxPodAnnotationInvalidError;
+    expect(error.message).toContain('controller.devfile.io/openshell-sandbox');
+    expect(error.message).toContain('my-sandbox');
+    expect(error.message).toContain('NotAValidPodName!');
+  });
+
+  test('strips control characters from the invalid pod name in the error message', async () => {
+    getByName.mockResolvedValue(
+      buildDevWorkspace({
+        'controller.devfile.io/openshell-sandbox': 'pod\nEVIL',
+      }),
+    );
+
+    let thrown: unknown;
+    await resolveAgentSandboxPodName(token, namespace, sandboxName).catch(
+      (e: unknown) => (thrown = e),
+    );
+
+    expect(thrown).toBeInstanceOf(AgentSandboxPodAnnotationInvalidError);
+    expect((thrown as Error).message).not.toContain('\n');
   });
 });
