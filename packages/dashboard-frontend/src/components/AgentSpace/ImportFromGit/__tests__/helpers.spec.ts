@@ -20,6 +20,8 @@ describe('validatePublicHttpsLocation', () => {
     ['http://github.com/org/repo', ValidatedOptions.error],
     ['git@github.com:org/repo.git', ValidatedOptions.error],
     ['ssh://git@github.com/org/repo', ValidatedOptions.error],
+    ['https://user:pass@github.com/org/repo', ValidatedOptions.error],
+    ['https://user@github.com/org/repo', ValidatedOptions.error],
     ['not a url', ValidatedOptions.error],
     ['', ValidatedOptions.default],
     ['   ', ValidatedOptions.default],
