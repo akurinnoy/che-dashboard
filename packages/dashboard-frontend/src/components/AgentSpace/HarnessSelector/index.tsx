@@ -1,0 +1,82 @@
+/*
+ * Copyright (c) 2018-2025 Red Hat, Inc.
+ * This program and the accompanying materials are made
+ * available under the terms of the Eclipse Public License 2.0
+ * which is available at https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
+ *
+ * Contributors:
+ *   Red Hat, Inc. - initial API and implementation
+ */
+
+import {
+  Dropdown,
+  DropdownItem,
+  DropdownList,
+  MenuToggle,
+  MenuToggleElement,
+} from '@patternfly/react-core';
+import React from 'react';
+
+import { AgentHarness } from '@/services/agentSpace/catalog';
+
+export type Props = {
+  harnesses: AgentHarness[];
+  selectedHarnessId: string;
+  onSelect: (harnessId: string) => void;
+};
+
+/**
+ * A dumb dropdown listing the harnesses it is given.
+ * The caller decides what is offered - only harnesses with a
+ * published provider are ever passed in.
+ */
+const HarnessSelector: React.FunctionComponent<Props> = ({
+  harnesses,
+  selectedHarnessId,
+  onSelect,
+}) => {
+  const [isOpen, setIsOpen] = React.useState<boolean>(false);
+
+  const selectedHarness = harnesses.find(harness => harness.id === selectedHarnessId);
+
+  const handleSelect = (harnessId: string): void => {
+    setIsOpen(false);
+    onSelect(harnessId);
+  };
+
+  return (
+    <Dropdown
+      isOpen={isOpen}
+      toggle={(toggleRef: React.Ref<MenuToggleElement>) => (
+        <MenuToggle
+          id="agent-harness-toggle"
+          ref={toggleRef}
+          isFullWidth
+          onClick={() => setIsOpen(!isOpen)}
+          isExpanded={isOpen}
+          data-testid="agent-harness-toggle"
+        >
+          {selectedHarness?.label || ''}
+        </MenuToggle>
+      )}
+      onOpenChange={setIsOpen}
+    >
+      <DropdownList>
+        {harnesses.map(harness => (
+          <DropdownItem
+            key={harness.id}
+            onClick={() => handleSelect(harness.id)}
+            isSelected={harness.id === selectedHarnessId}
+            data-testid="agent-harness-item"
+          >
+            {harness.label}
+          </DropdownItem>
+        ))}
+      </DropdownList>
+    </Dropdown>
+  );
+};
+
+export default HarnessSelector;
