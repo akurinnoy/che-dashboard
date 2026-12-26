@@ -52,14 +52,20 @@ export function toProjectName(repositoryUrl: string): string {
   const normalizedName = lastSegment
     .toLowerCase()
     .replace(/[^a-z0-9-]+/g, '-')
-    .replace(/^-+|-+$/g, '');
+    .replace(/^-+|-+$/g, '')
+    // A devfile project name must stay within the DNS-1123 label length, so
+    // an over-long repository segment is truncated; the cut can expose a
+    // trailing dash, which is trimmed again here.
+    .slice(0, 63)
+    .replace(/-+$/g, '');
   return normalizedName || 'project';
 }
 
 /**
  * Builds the DevWorkspace for an agent sandbox — workload-kind + provider
  * attributes, a single container with the cluster-configured digest-pinned
- * image, and the cloned project. Must stay within what the operator's webhook
+ * image, and the cloned project. A requested name is stored trimmed; a blank
+ * or missing name is generated. Must stay within what the operator's webhook
  * accepts (single container component; the kind cannot change after
  * provisioning).
  */
@@ -67,12 +73,15 @@ export function buildAgentSandboxDevWorkspace(
   params: BuildAgentSandboxParams,
 ): V1alpha2DevWorkspace {
   const { project } = params;
+  // A blank name means "generate one"; a non-blank name is stored trimmed so
+  // the created DevWorkspace carries exactly the validated name.
+  const trimmedName = params.name?.trim();
 
   return {
     apiVersion: 'workspace.devfile.io/v1alpha2',
     kind: 'DevWorkspace',
     metadata: {
-      name: params.name?.trim() ? params.name : generateAgentSandboxName(),
+      name: trimmedName || generateAgentSandboxName(),
       namespace: params.namespace,
     },
     spec: {

@@ -81,6 +81,18 @@ describe('buildAgentSandboxDevWorkspace', () => {
     expect(devWorkspace.metadata?.name).toMatch(/^agent-sandbox-[a-f0-9]{8}$/);
   });
 
+  test('trims the surrounding whitespace of the requested name', () => {
+    const devWorkspace = buildAgentSandboxDevWorkspace({
+      namespace: 'user-dev',
+      name: '  my-sandbox  ',
+      providerName: 'openai',
+      project: { repositoryUrl: REPOSITORY_URL },
+      image: PINNED_IMAGE,
+    });
+
+    expect(devWorkspace.metadata?.name).toBe('my-sandbox');
+  });
+
   test('defaults started to true', () => {
     const devWorkspace = buildAgentSandboxDevWorkspace({
       namespace: 'user-dev',
@@ -150,5 +162,19 @@ describe('toProjectName', () => {
     ['', 'project'],
   ])('maps %s to %s', (repositoryUrl, expected) => {
     expect(toProjectName(repositoryUrl)).toBe(expected);
+  });
+
+  test('caps a 100-character repository segment at 63 characters', () => {
+    const projectName = toProjectName(`https://github.com/acme/${'a'.repeat(100)}`);
+
+    expect(projectName.length).toBeLessThanOrEqual(63);
+    expect(projectName).toMatch(/^[a-z0-9].*[a-z0-9]$/);
+    expect(projectName).toBe('a'.repeat(63));
+  });
+
+  test('re-trims dashes exposed by the 63-character cap', () => {
+    const projectName = toProjectName(`https://github.com/acme/x${'-'.repeat(70)}y`);
+
+    expect(projectName).toBe('x');
   });
 });
