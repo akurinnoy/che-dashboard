@@ -55,6 +55,8 @@ type State = {
 };
 
 export class CreateAgentPage extends React.PureComponent<Props, State> {
+  private isUnmounted = false;
+
   constructor(props: Props) {
     super(props);
 
@@ -64,6 +66,10 @@ export class CreateAgentPage extends React.PureComponent<Props, State> {
       creationError: undefined,
       gitRepoError: undefined,
     };
+  }
+
+  public componentWillUnmount(): void {
+    this.isUnmounted = true;
   }
 
   private handleHarnessSelect(harnessId: string): void {
@@ -95,7 +101,9 @@ export class CreateAgentPage extends React.PureComponent<Props, State> {
         try {
           await getDataResolver(location);
         } catch (e) {
-          this.setState({ gitRepoError: getGitRepoErrorMessage(e) });
+          if (!this.isUnmounted) {
+            this.setState({ gitRepoError: getGitRepoErrorMessage(e) });
+          }
           return;
         }
       }
@@ -107,9 +115,11 @@ export class CreateAgentPage extends React.PureComponent<Props, State> {
 
       const agentName = created.metadata?.name;
       if (!agentName) {
-        this.setState({
-          creationError: 'Failed to create an agent sandbox. The created sandbox has no name.',
-        });
+        if (!this.isUnmounted) {
+          this.setState({
+            creationError: 'Failed to create an agent sandbox. The created sandbox has no name.',
+          });
+        }
         return;
       }
 
@@ -119,13 +129,18 @@ export class CreateAgentPage extends React.PureComponent<Props, State> {
       // and never blocks on the image pull.
       navigate(buildAgentSpaceDetailsLocation(defaultNamespace, agentName));
     } catch (e) {
+      if (this.isUnmounted) {
+        return;
+      }
       if (location !== undefined && isGitRepoValidationError(e)) {
         this.setState({ gitRepoError: getGitRepoErrorMessage(e) });
       } else {
         this.setState({ creationError: getAgentCreationErrorMessage(e) });
       }
     } finally {
-      this.setState({ isCreating: false });
+      if (!this.isUnmounted) {
+        this.setState({ isCreating: false });
+      }
     }
   }
 

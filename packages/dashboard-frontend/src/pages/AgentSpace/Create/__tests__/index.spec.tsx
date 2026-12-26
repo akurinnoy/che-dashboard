@@ -20,6 +20,7 @@ import { GIT_REPO_PRIVATE_MESSAGE } from '@/services/agentSpace/errors';
 import { createAgentSandbox, startAgentSandbox } from '@/services/backend-client/agentSandboxApi';
 import { getDataResolver } from '@/services/backend-client/dataResolverApi';
 import devfileApi from '@/services/devfileApi';
+import { che } from '@/services/models';
 import { MockStoreBuilder } from '@/store/__mocks__/mockStore';
 
 jest.mock('@/services/backend-client/agentSandboxApi', () => ({
@@ -37,6 +38,9 @@ describe('CreateAgentPage', () => {
   const agentName = 'agent-sandbox-abcd1234';
   const gitRepoUrl = 'https://github.com/org/repo';
   const agentDetailsLocation = `/agents/${namespace}/${agentName}`;
+  const defaultNamespaces: che.KubernetesNamespace[] = [
+    { name: namespace, attributes: { default: 'true', phase: 'Active' } },
+  ];
 
   const navigateMock = jest.fn();
 
@@ -128,13 +132,43 @@ describe('CreateAgentPage', () => {
     expect(createButton).toBeEnabled();
   });
 
-  function renderComponent(navigate: NavigateFunction = navigateMock): ReturnType<typeof render> {
-    const store = new MockStoreBuilder()
-      .withInfrastructureNamespace(
-        [{ name: namespace, attributes: { default: 'true', phase: 'Active' } }],
-        false,
-      )
-      .build();
+  it('should show a creation error and not create the agent without a default namespace', async () => {
+    renderComponent(navigateMock, []);
+
+    fireEvent.click(screen.getByTestId('agent-sample-card'));
+
+    await waitFor(() => expect(screen.getByTestId('agent-creation-error')).toBeTruthy());
+    expect(screen.getByTestId('agent-creation-error')).toHaveTextContent(
+      'No default namespace is available.',
+    );
+    expect(createAgentSandbox).not.toHaveBeenCalled();
+    expect(startAgentSandbox).not.toHaveBeenCalled();
+    expect(navigateMock).not.toHaveBeenCalled();
+  });
+
+  it('should show a creation error and not start the agent when the created sandbox has no name', async () => {
+    jest.mocked(createAgentSandbox).mockResolvedValue(buildDevWorkspaceWithoutName());
+
+    renderComponent();
+
+    fireEvent.change(screen.getByLabelText('agent-git-repo-url'), {
+      target: { value: gitRepoUrl },
+    });
+    fireEvent.click(screen.getByTestId('agent-create-and-open-button'));
+
+    await waitFor(() => expect(screen.getByTestId('agent-creation-error')).toBeTruthy());
+    expect(screen.getByTestId('agent-creation-error')).toHaveTextContent(
+      'Failed to create an agent sandbox. The created sandbox has no name.',
+    );
+    expect(startAgentSandbox).not.toHaveBeenCalled();
+    expect(navigateMock).not.toHaveBeenCalled();
+  });
+
+  function renderComponent(
+    navigate: NavigateFunction = navigateMock,
+    namespaces: che.KubernetesNamespace[] = defaultNamespaces,
+  ): ReturnType<typeof render> {
+    const store = new MockStoreBuilder().withInfrastructureNamespace(namespaces, false).build();
     return render(
       <Provider store={store}>
         <CreateAgentPage navigate={navigate} />
@@ -150,5 +184,15 @@ describe('CreateAgentPage', () => {
       spec: { started: true, template: { components: [] } },
       status: { phase: 'Running', devworkspaceId: 'test-devworkspace-id' },
     } as devfileApi.DevWorkspace;
+  }
+
+  function buildDevWorkspaceWithoutName(): devfileApi.DevWorkspace {
+    return {
+      apiVersion: 'workspace.devfile.io/v1alpha2',
+      kind: 'DevWorkspace',
+      metadata: { namespace, uid: 'test-uid' },
+      spec: { started: true, template: { components: [] } },
+      status: { phase: 'Running', devworkspaceId: 'test-devworkspace-id' },
+    } as unknown as devfileApi.DevWorkspace;
   }
 });
