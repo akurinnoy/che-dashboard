@@ -12,39 +12,38 @@
 
 import { render, screen, within } from '@testing-library/react';
 import userEvent, { UserEvent } from '@testing-library/user-event';
-import { createHashHistory, History } from 'history';
+import { createMemoryHistory, History } from 'history';
 import React from 'react';
 import { Provider } from 'react-redux';
+import { MemoryRouter } from 'react-router-dom';
 import { Store } from 'redux';
 
-import { Perspective, PerspectiveContext, PerspectiveProvider } from '@/contexts/Perspective';
+import { PerspectiveContext, PerspectiveProvider } from '@/contexts/Perspective';
 import PerspectiveSwitcher from '@/Layout/Header/PerspectiveSwitcher';
 import { buildWorkspacesLocation } from '@/services/helpers/location';
 import { MockStoreBuilder } from '@/store/__mocks__/mockStore';
 
 describe('PerspectiveSwitcher', () => {
-  let history: History;
-  let pushMock: jest.SpyInstance;
   let user: UserEvent;
 
   beforeEach(() => {
-    history = createHashHistory();
-    pushMock = jest.spyOn(history, 'push');
     user = userEvent.setup();
   });
 
   test('renders nothing when the agent sandbox is disabled', () => {
     const store = new MockStoreBuilder().withClusterConfig({ agentSandboxEnabled: false }).build();
 
-    render(getComponent(store, history));
+    render(getComponent(store, createMemoryHistory(), '/'));
 
     expect(screen.queryByTestId('perspective-switcher-toggle')).toBeNull();
   });
 
   test('switching to the agent space navigates and updates the perspective', async () => {
     const store = new MockStoreBuilder().withClusterConfig({ agentSandboxEnabled: true }).build();
+    const history = createMemoryHistory();
+    const pushMock = jest.spyOn(history, 'push');
 
-    render(getComponent(store, history));
+    render(getComponent(store, history, '/workspaces'));
 
     const toggle = screen.getByTestId('perspective-switcher-toggle');
     expect(toggle).toHaveTextContent('Workspaces');
@@ -61,8 +60,10 @@ describe('PerspectiveSwitcher', () => {
 
   test('switching back to the workspaces navigates and updates the perspective', async () => {
     const store = new MockStoreBuilder().withClusterConfig({ agentSandboxEnabled: true }).build();
+    const history = createMemoryHistory();
+    const pushMock = jest.spyOn(history, 'push');
 
-    render(getComponent(store, history, 'agentSpace'));
+    render(getComponent(store, history, '/agents/create'));
 
     const toggle = screen.getByTestId('perspective-switcher-toggle');
     expect(toggle).toHaveTextContent('Agents');
@@ -79,8 +80,10 @@ describe('PerspectiveSwitcher', () => {
 
   test('selecting the current perspective is a no-op', async () => {
     const store = new MockStoreBuilder().withClusterConfig({ agentSandboxEnabled: true }).build();
+    const history = createMemoryHistory();
+    const pushMock = jest.spyOn(history, 'push');
 
-    render(getComponent(store, history, 'agentSpace'));
+    render(getComponent(store, history, '/agents/create'));
 
     const toggle = screen.getByTestId('perspective-switcher-toggle');
     expect(toggle).toHaveTextContent('Agents');
@@ -96,19 +99,17 @@ describe('PerspectiveSwitcher', () => {
   });
 });
 
-function getComponent(
-  store: Store,
-  history: History,
-  initialPerspective?: Perspective,
-): React.ReactElement {
+function getComponent(store: Store, history: History, initialPath: string): React.ReactElement {
   return (
     <Provider store={store}>
-      <PerspectiveProvider initialPerspective={initialPerspective}>
-        <PerspectiveSwitcher history={history} />
-        <PerspectiveContext.Consumer>
-          {({ perspective }) => <span data-testid="perspective-probe">{perspective}</span>}
-        </PerspectiveContext.Consumer>
-      </PerspectiveProvider>
+      <MemoryRouter initialEntries={[initialPath]}>
+        <PerspectiveProvider>
+          <PerspectiveSwitcher history={history} />
+          <PerspectiveContext.Consumer>
+            {({ perspective }) => <span data-testid="perspective-probe">{perspective}</span>}
+          </PerspectiveContext.Consumer>
+        </PerspectiveProvider>
+      </MemoryRouter>
     </Provider>
   );
 }
