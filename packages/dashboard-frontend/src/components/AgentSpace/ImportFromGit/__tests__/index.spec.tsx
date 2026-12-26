@@ -32,7 +32,7 @@ describe('AgentImportFromGit', () => {
   }
 
   function typeLocation(value: string): void {
-    fireEvent.change(screen.getByLabelText('Git repo URL'), { target: { value } });
+    fireEvent.change(screen.getByLabelText('agent-git-repo-url'), { target: { value } });
   }
 
   beforeEach(() => {
@@ -77,5 +77,26 @@ describe('AgentImportFromGit', () => {
     renderComponent({ isCreating: true });
     typeLocation('https://github.com/org/repo');
     expect(screen.getByTestId('agent-create-and-open-button')).toBeDisabled();
+  });
+
+  test('a padded URL is trimmed before being passed to onCreate', () => {
+    renderComponent();
+    typeLocation('  https://github.com/org/repo  ');
+    const button = screen.getByTestId('agent-create-and-open-button');
+    expect(button).toBeEnabled();
+    fireEvent.click(button);
+    expect(onCreate).toHaveBeenCalledWith('https://github.com/org/repo');
+  });
+
+  test('a whitespace-only input keeps the button disabled and shows the neutral helper', () => {
+    renderComponent();
+    typeLocation('   ');
+    expect(screen.getByTestId('agent-create-and-open-button')).toBeDisabled();
+    expect(
+      screen.getByText('Import an agent from a public HTTPS Git repository.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText('Only public HTTPS Git repository URLs are supported.'),
+    ).not.toBeInTheDocument();
   });
 });
