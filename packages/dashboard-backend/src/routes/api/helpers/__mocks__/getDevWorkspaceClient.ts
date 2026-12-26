@@ -226,6 +226,7 @@ export const getDevWorkspaceClient = jest.fn(
         getExternalDevfileRegistries: () => externalDevfileRegistries,
         getInternalRegistryDisableStatus: () => internalRegistryDisableStatus,
         isAgentSandboxEnabled: () => false,
+        getAgentSandboxImage: () => undefined,
         getDashboardLogo: () => dashboardLogo,
         getAutoProvision: () => stubAutoProvision,
         getAdvancedAuthorization: () => stubAdvancedAuthorization,

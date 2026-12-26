@@ -146,6 +146,8 @@ export type CheClusterCustomResource = k8s.V1CustomResourceDefinition & {
     };
     agentSandbox?: {
       enabled?: boolean;
+      // the image must be a digest-pinned image reference
+      image?: string;
     };
   };
   status: {
@@ -352,6 +354,10 @@ export interface IServerConfigApi {
    * Returns true if the agent sandbox is enabled on the cluster.
    */
   isAgentSandboxEnabled(cheCustomResource: CheClusterCustomResource): boolean;
+  /**
+   * Returns the agent sandbox image if it is configured on the cluster.
+   */
+  getAgentSandboxImage(cheCustomResource: CheClusterCustomResource): string | undefined;
   /**
    * Returns a maintenance warning.
    */

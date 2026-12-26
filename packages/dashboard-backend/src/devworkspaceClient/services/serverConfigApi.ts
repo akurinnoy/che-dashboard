@@ -250,6 +250,10 @@ export class ServerConfigApiService implements IServerConfigApi {
     return cheCustomResource.spec.agentSandbox?.enabled === true;
   }
 
+  getAgentSandboxImage(cheCustomResource: CheClusterCustomResource): string | undefined {
+    return cheCustomResource.spec.agentSandbox?.image;
+  }
+
   getExternalDevfileRegistries(
     cheCustomResource: CheClusterCustomResource,
   ): api.IExternalDevfileRegistry[] {
