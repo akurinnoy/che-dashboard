@@ -140,4 +140,13 @@ describe('Agent sandbox DTOs', () => {
       AgentSandboxErrorCode.AGENT_SANDBOX_DISABLED,
     );
   });
+
+  test('the create request accepts an empty /sandbox with no project', () => {
+    const createRequest: AgentSandboxCreateRequest = {
+      providerName: 'openai',
+    };
+
+    expect(createRequest.providerName).toBe('openai');
+    expect(createRequest.project).toBeUndefined();
+  });
 });

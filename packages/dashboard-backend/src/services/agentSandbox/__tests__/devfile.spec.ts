@@ -140,6 +140,40 @@ describe('buildAgentSandboxDevWorkspace', () => {
 
     expect(devWorkspace.spec?.template?.components?.length).toBe(1);
   });
+
+  test('omits the projects entry entirely when no project is given', () => {
+    const devWorkspace = buildAgentSandboxDevWorkspace({
+      namespace: 'user-dev',
+      name: 'my-sandbox',
+      providerName: 'openai',
+      image: PINNED_IMAGE,
+    });
+
+    expect(devWorkspace.spec?.template?.projects).toBeUndefined();
+    expect(devWorkspace.spec?.template).not.toHaveProperty('projects');
+    // The rest of the sandbox shape is unchanged.
+    expect(devWorkspace.metadata?.name).toBe('my-sandbox');
+    const attributes: { [key: string]: string } | undefined =
+      devWorkspace.spec?.template?.attributes;
+    expect(attributes?.[AGENT_SANDBOX_WORKLOAD_KIND_ATTRIBUTE]).toBe(AGENT_SANDBOX_WORKLOAD_KIND);
+    expect(attributes?.[AGENT_SANDBOX_PROVIDER_ATTRIBUTE]).toBe('openai');
+    expect(devWorkspace.spec?.template?.components).toStrictEqual([
+      { name: 'sandbox', container: { image: PINNED_IMAGE } },
+    ]);
+  });
+
+  test('keeps the projects entry when a project is given', () => {
+    const devWorkspace = buildAgentSandboxDevWorkspace({
+      namespace: 'user-dev',
+      providerName: 'openai',
+      project: { repositoryUrl: REPOSITORY_URL },
+      image: PINNED_IMAGE,
+    });
+
+    expect(devWorkspace.spec?.template?.projects).toStrictEqual([
+      { name: 'demo-repo', git: { remotes: { origin: REPOSITORY_URL } } },
+    ]);
+  });
 });
 
 describe('generateAgentSandboxName', () => {

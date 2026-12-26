@@ -1,0 +1,152 @@
+/*
+ * Copyright (c) 2018-2025 Red Hat, Inc.
+ * This program and the accompanying materials are made
+ * available under the terms of the Eclipse Public License 2.0
+ * which is available at https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
+ *
+ * Contributors:
+ *   Red Hat, Inc. - initial API and implementation
+ */
+
+import { api } from '@eclipse-che/common';
+
+import { container } from '@/inversify.config';
+import { subscribeAgentSandboxWatch } from '@/services/agentSpace/agentSandboxWatch';
+import { WebsocketClient } from '@/services/backend-client/websocketClient';
+import { ChannelListener } from '@/services/backend-client/websocketClient/messageHandler';
+import devfileApi from '@/services/devfileApi';
+
+jest.mock('@/inversify.config', () => ({
+  container: { get: jest.fn() },
+}));
+
+jest.mock('@/services/backend-client/websocketClient', () => ({
+  WebsocketClient: jest.fn(),
+}));
+
+describe('subscribeAgentSandboxWatch', () => {
+  const namespace = 'user-che';
+  const agentName = 'agent-sandbox';
+
+  let addChannelMessageListener: jest.Mock;
+  let removeChannelMessageListener: jest.Mock;
+  let onDevWorkspaceChange: jest.Mock;
+
+  beforeEach(() => {
+    addChannelMessageListener = jest.fn();
+    removeChannelMessageListener = jest.fn();
+    (container.get as unknown as jest.Mock).mockReturnValue({
+      addChannelMessageListener,
+      removeChannelMessageListener,
+    });
+    onDevWorkspaceChange = jest.fn();
+  });
+
+  function buildDevWorkspace(name: string, ns: string): devfileApi.DevWorkspace {
+    return {
+      apiVersion: 'workspace.devfile.io/v1alpha2',
+      kind: 'DevWorkspace',
+      metadata: { name, namespace: ns, uid: 'test-uid' },
+      spec: { started: true, template: { components: [] } },
+      status: { phase: 'Running', devworkspaceId: 'test-devworkspace-id' },
+    } as devfileApi.DevWorkspace;
+  }
+
+  function buildMessage(
+    eventPhase: api.webSocket.EventPhase,
+    devWorkspace: devfileApi.DevWorkspace,
+  ): api.webSocket.NotificationMessage {
+    return {
+      eventPhase,
+      devWorkspace,
+    } as api.webSocket.DevWorkspaceMessage;
+  }
+
+  function getRegisteredListener(): ChannelListener {
+    expect(addChannelMessageListener).toHaveBeenCalledTimes(1);
+    const [channel, listener] = addChannelMessageListener.mock.calls[0];
+    expect(channel).toBe(api.webSocket.Channel.DEV_WORKSPACE);
+    return listener;
+  }
+
+  it('should register a DEV_WORKSPACE channel message listener once', () => {
+    subscribeAgentSandboxWatch(namespace, agentName, onDevWorkspaceChange);
+
+    expect(container.get).toHaveBeenCalledWith(WebsocketClient);
+    expect(addChannelMessageListener).toHaveBeenCalledTimes(1);
+    expect(addChannelMessageListener).toHaveBeenCalledWith(
+      api.webSocket.Channel.DEV_WORKSPACE,
+      expect.any(Function),
+    );
+    expect(removeChannelMessageListener).not.toHaveBeenCalled();
+  });
+
+  it('should forward a matching devworkspace to the callback', () => {
+    subscribeAgentSandboxWatch(namespace, agentName, onDevWorkspaceChange);
+    const listener = getRegisteredListener();
+
+    const devWorkspace = buildDevWorkspace(agentName, namespace);
+    listener(buildMessage(api.webSocket.EventPhase.MODIFIED, devWorkspace));
+
+    expect(onDevWorkspaceChange).toHaveBeenCalledTimes(1);
+    expect(onDevWorkspaceChange).toHaveBeenCalledWith(devWorkspace);
+  });
+
+  it('should forward a just added matching devworkspace to the callback', () => {
+    subscribeAgentSandboxWatch(namespace, agentName, onDevWorkspaceChange);
+    const listener = getRegisteredListener();
+
+    const devWorkspace = buildDevWorkspace(agentName, namespace);
+    listener(buildMessage(api.webSocket.EventPhase.ADDED, devWorkspace));
+
+    expect(onDevWorkspaceChange).toHaveBeenCalledWith(devWorkspace);
+  });
+
+  it('should not forward a devworkspace with a different name', () => {
+    subscribeAgentSandboxWatch(namespace, agentName, onDevWorkspaceChange);
+    const listener = getRegisteredListener();
+
+    listener(
+      buildMessage(api.webSocket.EventPhase.MODIFIED, buildDevWorkspace('other-agent', namespace)),
+    );
+
+    expect(onDevWorkspaceChange).not.toHaveBeenCalled();
+  });
+
+  it('should not forward a devworkspace from a different namespace', () => {
+    subscribeAgentSandboxWatch(namespace, agentName, onDevWorkspaceChange);
+    const listener = getRegisteredListener();
+
+    listener(
+      buildMessage(api.webSocket.EventPhase.MODIFIED, buildDevWorkspace(agentName, 'other-ns')),
+    );
+
+    expect(onDevWorkspaceChange).not.toHaveBeenCalled();
+  });
+
+  it('should not forward a deleted devworkspace', () => {
+    subscribeAgentSandboxWatch(namespace, agentName, onDevWorkspaceChange);
+    const listener = getRegisteredListener();
+
+    listener(
+      buildMessage(api.webSocket.EventPhase.DELETED, buildDevWorkspace(agentName, namespace)),
+    );
+
+    expect(onDevWorkspaceChange).not.toHaveBeenCalled();
+  });
+
+  it('should remove the registered listener exactly once on unsubscribe', () => {
+    const handle = subscribeAgentSandboxWatch(namespace, agentName, onDevWorkspaceChange);
+    const listener = getRegisteredListener();
+
+    handle.unsubscribe();
+
+    expect(removeChannelMessageListener).toHaveBeenCalledTimes(1);
+    expect(removeChannelMessageListener).toHaveBeenCalledWith(
+      api.webSocket.Channel.DEV_WORKSPACE,
+      listener,
+    );
+  });
+});

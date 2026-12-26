@@ -13,11 +13,14 @@
 import React from 'react';
 import { Params, Route, Routes } from 'react-router-dom';
 
+import CreateAgentContainer from '@/containers/AgentSpace/Create';
+import AgentSpaceDetailsContainer from '@/containers/AgentSpace/Details';
 import GetStartedContainer from '@/containers/GetStarted';
 import RestoreFromBackupContainer from '@/containers/RestoreFromBackup';
 import UserPreferencesContainer from '@/containers/UserPreferences';
 import WorkspaceDetailsContainer from '@/containers/WorkspaceDetails';
 import WorkspacesListContainer from '@/containers/WorkspacesList';
+import AgentSpaceGate from '@/Routes/AgentSpaceGate';
 import { Redirects } from '@/Routes/Redirects';
 
 export enum ROUTE {
@@ -33,6 +36,8 @@ export enum ROUTE {
   FACTORY_LOADER_URL = '/load-factory?url=:url',
   USER_PREFERENCES = '/user-preferences',
   USER_PREFERENCES_TAB = '/user-preferences?tab=:tabId',
+  AGENT_SPACE_CREATE = '/agents/create',
+  AGENT_SPACE_DETAILS = '/agents/:namespace/:agentName',
 }
 
 export type WorkspaceRouteParams = Params<'namespace' | 'workspaceName'>;
@@ -60,6 +65,24 @@ export function AppRoutes(): React.ReactElement {
         key="user-preferences"
         path={ROUTE.USER_PREFERENCES}
         element={<UserPreferencesContainer />}
+      />
+      <Route
+        key="agent-space-create"
+        path={ROUTE.AGENT_SPACE_CREATE}
+        element={
+          <AgentSpaceGate>
+            <CreateAgentContainer />
+          </AgentSpaceGate>
+        }
+      />
+      <Route
+        key="agent-space-details"
+        path={ROUTE.AGENT_SPACE_DETAILS}
+        element={
+          <AgentSpaceGate>
+            <AgentSpaceDetailsContainer />
+          </AgentSpaceGate>
+        }
       />
       <Route key="redirects" path="*" element={<Redirects />} />
     </Routes>

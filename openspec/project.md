@@ -68,7 +68,10 @@ Key components:
 - DevWorkspace-to-sandbox status mapping, with `GatewayUnreachable` and `ProgressTimeout` failure reasons surfaced to the UI
 - Terminal-relay pod ownership helper: resolves the sandbox pod name from the annotation published by the DevWorkspace operator, re-resolved per use; the annotation is writable by users holding DevWorkspace update rights, so the resolver validates its shape and the relay must verify pod ownership independently
 - The routes require an operator build that accepts the `openshell` workload kind; the feature is not backward-compatible with older operators once the flag is on
-- UI, terminal relay, and provider credentials are out of scope
+- The frontend is gated by the same `spec.agentSandbox.enabled` flag via the cluster-config selector: when the flag is on, a perspective switcher in the masthead (Workspaces / Agents, PatternFly menu components) switches the sidebar between the workspaces navigation and the Agents navigation
+- The Create Agent page offers a data-driven harness dropdown (only harnesses with a published provider, OpenCode currently), an Import from Git panel restricted to public HTTPS repositories validated through the SSRF-protected data resolver (with explicit messages for unreachable or private/internal hosts), and a Universal Developer Agent sample tile that creates a sandbox with an empty `/sandbox` and no repository; submission posts through the backend contract and navigates to a minimal agent details page showing the live sandbox status
+- When the flag is off there is no switcher, no agents navigation, the agent routes redirect home, and no agent-related DevWorkspace watch activity happens
+- Terminal relay and provider credentials are out of scope
 
 ## Architecture
 
@@ -79,6 +82,9 @@ src/
 ├── components/     # Reusable UI components
 ├── contexts/       # React contexts (WorkspaceActions, etc.)
 ├── pages/          # Page-level components
+│   ├── AgentSpace/
+│   │   ├── Create/
+│   │   └── Details/
 │   ├── GetStarted/
 │   ├── Loader/
 │   ├── RestoreFromBackup/
@@ -162,7 +168,7 @@ src/
 
 The by-name routes validate `sandboxName` as a DNS-1123 label (max 63 characters) before any cluster access, and verify the fetched DevWorkspace's workload-kind attribute before reading or mutating it: a DevWorkspace that is not an agent sandbox yields a typed 404, so a regular IDE workspace under the same name cannot be read, patched or deleted through the agent sandbox routes. A DevWorkspace that does not exist at all propagates the Kubernetes API 404 unchanged.
 
-`spec.agentSandbox.enabled` gates create and start — existing sandboxes stay gettable, stoppable and deletable while the flag is off, but not startable. Request input is constrained by the JSON schema: `repositoryUrl` must be an http(s) URL, `revision` is charset-restricted because it flows into a git checkout, and `name`/`providerName` are capped at 63 characters (an over-long value gets Fastify's default 400 validation body).
+`spec.agentSandbox.enabled` gates create and start — existing sandboxes stay gettable, stoppable and deletable while the flag is off, but not startable. Request input is constrained by the JSON schema: `project` is optional — a create request without a project yields a sandbox with an empty `/sandbox` and no cloned repository; when a project is present, `repositoryUrl` must be an http(s) URL and `revision` is charset-restricted because it flows into a git checkout. `name`/`providerName` are capped at 63 characters (an over-long value gets Fastify's default 400 validation body).
 
 Agent-sandbox-specific validation failures return an `AgentSandboxErrorResponse` `{ code, message }` — 404 for `SandboxNotFound`, 409 for `SandboxAlreadyExists`, 400 for every other code — with these `AgentSandboxErrorCode` keys:
 

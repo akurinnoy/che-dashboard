@@ -14,9 +14,11 @@ import { NavList } from '@patternfly/react-core';
 import React from 'react';
 import { connect, ConnectedProps } from 'react-redux';
 
+import { Perspective, PerspectiveContext } from '@/contexts/Perspective';
 import NavigationMainItem from '@/Layout/Navigation/MainItem';
 import { ROUTE } from '@/Routes';
 import { RootState } from '@/store';
+import { selectAgentSandboxEnabled } from '@/store/ClusterConfig/selectors';
 import { selectAllWorkspaces } from '@/store/Workspaces/selectors';
 
 import { NavigationItemObject } from '.';
@@ -26,8 +28,12 @@ type Props = MappedProps & {
 };
 
 export class NavigationMainList extends React.PureComponent<Props> {
-  private get items(): NavigationItemObject[] {
-    const { allWorkspaces } = this.props;
+  private buildItems(perspective: Perspective): NavigationItemObject[] {
+    const { agentSandboxEnabled, allWorkspaces } = this.props;
+
+    if (perspective === 'agentSpace' && agentSandboxEnabled) {
+      return [{ to: ROUTE.AGENT_SPACE_CREATE, label: 'Create Agent' }];
+    }
 
     const allWorkspacesNumber = allWorkspaces.length;
 
@@ -40,16 +46,23 @@ export class NavigationMainList extends React.PureComponent<Props> {
   public render(): React.ReactElement {
     const { activePath } = this.props;
 
-    const navItems = this.items.map(item => {
-      return <NavigationMainItem key={item.label} item={item} activePath={activePath} />;
-    });
+    return (
+      <PerspectiveContext.Consumer>
+        {({ perspective }: { perspective: Perspective }) => {
+          const navItems = this.buildItems(perspective).map(item => {
+            return <NavigationMainItem key={item.label} item={item} activePath={activePath} />;
+          });
 
-    return <NavList>{navItems}</NavList>;
+          return <NavList>{navItems}</NavList>;
+        }}
+      </PerspectiveContext.Consumer>
+    );
   }
 }
 
 const mapStateToProps = (state: RootState) => ({
   allWorkspaces: selectAllWorkspaces(state),
+  agentSandboxEnabled: selectAgentSandboxEnabled(state),
 });
 
 const connector = connect(mapStateToProps);

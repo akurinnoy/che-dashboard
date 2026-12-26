@@ -22,6 +22,7 @@ import {
 import { History } from 'history';
 import React from 'react';
 
+import PerspectiveSwitcher from '@/Layout/Header/PerspectiveSwitcher';
 import HeaderTools from '@/Layout/Header/Tools';
 
 export type Props = {
@@ -65,6 +66,7 @@ export class Header extends React.PureComponent<Props, State> {
           </MastheadBrand>
         </MastheadMain>
         <MastheadContent>
+          <PerspectiveSwitcher history={this.props.history} />
           <HeaderTools history={this.props.history} logout={() => this.props.logout()} />
         </MastheadContent>
       </Masthead>

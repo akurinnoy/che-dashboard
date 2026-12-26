@@ -1,0 +1,102 @@
+/*
+ * Copyright (c) 2018-2025 Red Hat, Inc.
+ * This program and the accompanying materials are made
+ * available under the terms of the Eclipse Public License 2.0
+ * which is available at https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
+ *
+ * Contributors:
+ *   Red Hat, Inc. - initial API and implementation
+ */
+
+import {
+  Card,
+  CardBody,
+  CardHeader,
+  CardTitle,
+  Content,
+  Panel,
+  PanelHeader,
+  PanelMain,
+  PanelMainBody,
+  Title,
+} from '@patternfly/react-core';
+import React from 'react';
+
+import { AgentSample } from '@/services/agentSpace/catalog';
+
+export type Props = {
+  samples: readonly AgentSample[];
+  isCreating: boolean;
+  onSampleClick: (sample: AgentSample) => void;
+};
+
+export class AgentSamplesList extends React.PureComponent<Props> {
+  private getCardId(sample: AgentSample): string {
+    return `agent-sample-card-${sample.id}`;
+  }
+
+  private handleSampleClick(sample: AgentSample): void {
+    if (this.props.isCreating) {
+      return;
+    }
+
+    this.props.onSampleClick(sample);
+  }
+
+  private handleKeyDown(event: React.KeyboardEvent, sample: AgentSample): void {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      this.handleSampleClick(sample);
+    }
+  }
+
+  private buildCardsList(): React.ReactElement[] {
+    return this.props.samples.map(sample => (
+      <Card
+        key={sample.id}
+        id={this.getCardId(sample)}
+        isCompact
+        isClickable
+        isDisabled={this.props.isCreating}
+        onClick={() => this.handleSampleClick(sample)}
+        onKeyDown={event => this.handleKeyDown(event, sample)}
+        tabIndex={0}
+        aria-label={`Create agent from sample ${sample.title}`}
+        data-testid="agent-sample-card"
+      >
+        {/* PF v6: clickable-only cards require selectableActions with an aria label
+            and must not use CardHeader.actions (use CardTitle for badges instead). */}
+        <CardHeader
+          selectableActions={{
+            selectableActionAriaLabelledby: this.getCardId(sample),
+            name: 'agent-sample-cards',
+            isHidden: true,
+          }}
+        >
+          <CardTitle component="h4">{sample.title}</CardTitle>
+        </CardHeader>
+        <CardBody>{sample.description}</CardBody>
+      </Card>
+    ));
+  }
+
+  render(): React.ReactElement {
+    return (
+      <Panel>
+        <PanelHeader>
+          <Title headingLevel="h3">Select a Sample</Title>
+          <Content>
+            <Content component="small">Select a sample to create your first agent.</Content>
+          </Content>
+        </PanelHeader>
+        <PanelMain>
+          <PanelMainBody>{this.buildCardsList()}</PanelMainBody>
+        </PanelMain>
+      </Panel>
+    );
+  }
+}
+
+export default AgentSamplesList;

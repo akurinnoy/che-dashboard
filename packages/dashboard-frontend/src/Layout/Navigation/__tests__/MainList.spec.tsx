@@ -17,6 +17,7 @@ import { Provider } from 'react-redux';
 import { MemoryRouter } from 'react-router-dom';
 import { Store } from 'redux';
 
+import { Perspective, PerspectiveProvider } from '@/contexts/Perspective';
 import NavigationMainList from '@/Layout/Navigation/MainList';
 import { DevWorkspaceBuilder } from '@/store/__mocks__/devWorkspaceBuilder';
 import { MockStoreBuilder } from '@/store/__mocks__/mockStore';
@@ -63,18 +64,50 @@ describe('Navigation Main List', () => {
 
     expect(screen.queryByRole('link', { name: 'Workspaces (3)' })).toBeInTheDocument();
   });
+
+  it('should render workspaces items and no agent item in workspaces perspective', () => {
+    const store = new MockStoreBuilder().withClusterConfig({ agentSandboxEnabled: true }).build();
+    renderComponent(store);
+
+    expect(screen.getByRole('link', { name: 'Create Workspace' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Workspaces \(/ })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Create Agent' })).not.toBeInTheDocument();
+  });
+
+  it('should render only the agent item in agent space perspective when the feature flag is on', () => {
+    const store = new MockStoreBuilder().withClusterConfig({ agentSandboxEnabled: true }).build();
+    render(buildElement(store, 'agentSpace'));
+
+    const agentLink = screen.getByRole('link', { name: 'Create Agent' });
+    expect(agentLink).toBeInTheDocument();
+    expect(agentLink).toHaveAttribute('href', '/agents/create');
+    expect(screen.getAllByRole('link').length).toEqual(1);
+    expect(screen.queryByRole('link', { name: 'Create Workspace' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Workspaces \(/ })).not.toBeInTheDocument();
+  });
+
+  it('should render workspaces items in agent space perspective when the feature flag is off', () => {
+    const store = new MockStoreBuilder().withClusterConfig({ agentSandboxEnabled: false }).build();
+    render(buildElement(store, 'agentSpace'));
+
+    expect(screen.getByRole('link', { name: 'Create Workspace' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Workspaces \(/ })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Create Agent' })).not.toBeInTheDocument();
+  });
 });
 
 function renderComponent(store: Store): RenderResult {
   return render(buildElement(store));
 }
 
-function buildElement(store: Store): React.ReactElement {
+function buildElement(store: Store, initialPerspective?: Perspective): React.ReactElement {
   return (
     <Provider store={store}>
       <MemoryRouter>
         <Nav onSelect={() => jest.fn()}>
-          <NavigationMainList activePath="" />
+          <PerspectiveProvider initialPerspective={initialPerspective}>
+            <NavigationMainList activePath="" />
+          </PerspectiveProvider>
         </Nav>
       </MemoryRouter>
     </Provider>
