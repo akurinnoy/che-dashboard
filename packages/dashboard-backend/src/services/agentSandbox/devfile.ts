@@ -23,7 +23,11 @@ export interface BuildAgentSandboxParams {
   namespace: string;
   name?: string;
   providerName: string;
-  project: { repositoryUrl: string; revision?: string };
+  /**
+   * Omitted when the sandbox starts with an empty /sandbox and no git
+   * repository to clone.
+   */
+  project?: { repositoryUrl: string; revision?: string };
   image: string;
   started?: boolean;
 }
@@ -97,15 +101,21 @@ export function buildAgentSandboxDevWorkspace(
             container: { image: params.image },
           },
         ],
-        projects: [
-          {
-            name: toProjectName(project.repositoryUrl),
-            git: {
-              remotes: { origin: project.repositoryUrl },
-              ...(project.revision ? { checkoutFrom: { revision: project.revision } } : {}),
-            },
-          },
-        ],
+        // An absent project means an empty /sandbox: the projects entry is
+        // omitted entirely rather than emitted as an empty array.
+        ...(project
+          ? {
+              projects: [
+                {
+                  name: toProjectName(project.repositoryUrl),
+                  git: {
+                    remotes: { origin: project.repositoryUrl },
+                    ...(project.revision ? { checkoutFrom: { revision: project.revision } } : {}),
+                  },
+                },
+              ],
+            }
+          : {}),
       },
     },
   };

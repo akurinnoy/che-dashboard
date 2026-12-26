@@ -24,7 +24,11 @@ import {
 export interface AgentSandboxCreateRequest {
   name?: string;
   providerName: string;
-  project: {
+  /**
+   * Omitted when creating an agent from a sample with an empty /sandbox and
+   * no git repository to clone.
+   */
+  project?: {
     repositoryUrl: string;
     revision?: string;
   };

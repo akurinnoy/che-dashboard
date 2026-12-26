@@ -405,7 +405,7 @@ export const namespacedSandboxSchema: JSONSchema7 = {
 
 export const agentSandboxCreateSchema: JSONSchema7 = {
   type: 'object',
-  required: ['providerName', 'project'],
+  required: ['providerName'],
   additionalProperties: false,
   properties: {
     name: { type: 'string', maxLength: 63 },

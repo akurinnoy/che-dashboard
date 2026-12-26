@@ -167,6 +167,28 @@ describe('Agent Sandboxes Routes', () => {
     expect(body.status).toEqual({ status: AgentSandboxStatus.STARTING });
   });
 
+  test('creates a sandbox without a project when none is given', async () => {
+    const res = await app
+      .inject()
+      .post(`${baseApiPath}/namespace/${namespace}/agent-sandboxes`)
+      .payload({
+        providerName: 'opencode',
+      });
+
+    expect(res.statusCode).toEqual(200);
+    expect(create).toHaveBeenCalledTimes(1);
+
+    const devWorkspace = create.mock.calls[0][0];
+    expect(devWorkspace.spec?.template).not.toHaveProperty('projects');
+    expect(devWorkspace.spec?.template?.attributes?.[AGENT_SANDBOX_PROVIDER_ATTRIBUTE]).toBe(
+      'opencode',
+    );
+
+    const body = res.json();
+    expect(body.devWorkspace).toEqual(devWorkspace);
+    expect(body.status).toEqual({ status: AgentSandboxStatus.STARTING });
+  });
+
   test('uses the requested name when provided', async () => {
     const res = await app
       .inject()
