@@ -41,6 +41,23 @@ describe('mapDevWorkspaceToAgentSandboxStatus', () => {
     });
   });
 
+  test('keeps the failure reason and message when a failed sandbox is stopped', () => {
+    const devWorkspace = buildDevWorkspace(false, [
+      {
+        type: 'FailedStart',
+        status: 'True',
+        reason: 'GatewayUnavailable',
+        message: 'the workspace gateway is unreachable',
+      },
+    ]);
+
+    expect(mapDevWorkspaceToAgentSandboxStatus(devWorkspace)).toStrictEqual({
+      status: AgentSandboxStatus.STOPPED,
+      reason: AgentSandboxFailureReason.GATEWAY_UNREACHABLE,
+      message: 'the workspace gateway is unreachable',
+    });
+  });
+
   test('maps a Ready devworkspace to Running', () => {
     const devWorkspace = buildDevWorkspace(true, [{ type: 'Ready', status: 'True' }]);
 
@@ -115,6 +132,123 @@ describe('mapDevWorkspaceToAgentSandboxStatus', () => {
     });
   });
 
+  test('maps a FailedStart with the GatewayUnavailable reason code even when the message lacks gateway wording', () => {
+    const devWorkspace = buildDevWorkspace(true, [
+      {
+        type: 'FailedStart',
+        status: 'True',
+        reason: 'GatewayUnavailable',
+        message: 'network endpoint refused the connection',
+      },
+    ]);
+
+    expect(mapDevWorkspaceToAgentSandboxStatus(devWorkspace)).toStrictEqual({
+      status: AgentSandboxStatus.FAILED,
+      reason: AgentSandboxFailureReason.GATEWAY_UNREACHABLE,
+      message: 'network endpoint refused the connection',
+    });
+  });
+
+  test('maps a FailedStart with the ProgressTimeout reason code even when the message lacks timeout wording', () => {
+    const devWorkspace = buildDevWorkspace(true, [
+      {
+        type: 'FailedStart',
+        status: 'True',
+        reason: 'ProgressTimeout',
+        message: 'deadline exceeded during sync',
+      },
+    ]);
+
+    expect(mapDevWorkspaceToAgentSandboxStatus(devWorkspace)).toStrictEqual({
+      status: AgentSandboxStatus.FAILED,
+      reason: AgentSandboxFailureReason.PROGRESS_TIMEOUT,
+      message: 'deadline exceeded during sync',
+    });
+  });
+
+  test('matches known reason codes case-insensitively', () => {
+    const devWorkspace = buildDevWorkspace(true, [
+      {
+        type: 'FailedStart',
+        status: 'True',
+        reason: 'progressTimeout',
+        message: 'sync stalled before completion',
+      },
+    ]);
+
+    expect(mapDevWorkspaceToAgentSandboxStatus(devWorkspace)).toStrictEqual({
+      status: AgentSandboxStatus.FAILED,
+      reason: AgentSandboxFailureReason.PROGRESS_TIMEOUT,
+      message: 'sync stalled before completion',
+    });
+  });
+
+  test('does not classify a registry bad gateway message as a gateway failure', () => {
+    const devWorkspace = buildDevWorkspace(true, [
+      {
+        type: 'FailedStart',
+        status: 'True',
+        reason: 'ComponentStartFailure',
+        message: 'bad gateway from registry',
+      },
+    ]);
+
+    expect(mapDevWorkspaceToAgentSandboxStatus(devWorkspace)).toStrictEqual({
+      status: AgentSandboxStatus.FAILED,
+      message: 'bad gateway from registry',
+    });
+  });
+
+  test('does not classify a plain request timed out message as a progress timeout', () => {
+    const devWorkspace = buildDevWorkspace(true, [
+      {
+        type: 'FailedStart',
+        status: 'True',
+        reason: 'ComponentStartFailure',
+        message: 'request timed out',
+      },
+    ]);
+
+    expect(mapDevWorkspaceToAgentSandboxStatus(devWorkspace)).toStrictEqual({
+      status: AgentSandboxStatus.FAILED,
+      message: 'request timed out',
+    });
+  });
+
+  test('classifies a gateway-unreachable message via the fallback when the reason is unknown', () => {
+    const devWorkspace = buildDevWorkspace(true, [
+      {
+        type: 'FailedStart',
+        status: 'True',
+        reason: 'ComponentStartFailure',
+        message: 'the workspace gateway is unreachable',
+      },
+    ]);
+
+    expect(mapDevWorkspaceToAgentSandboxStatus(devWorkspace)).toStrictEqual({
+      status: AgentSandboxStatus.FAILED,
+      reason: AgentSandboxFailureReason.GATEWAY_UNREACHABLE,
+      message: 'the workspace gateway is unreachable',
+    });
+  });
+
+  test('classifies a progress-context message via the fallback when the reason is unknown', () => {
+    const devWorkspace = buildDevWorkspace(true, [
+      {
+        type: 'FailedStart',
+        status: 'True',
+        reason: 'ComponentStartFailure',
+        message: 'start progress deadline exceeded during sync',
+      },
+    ]);
+
+    expect(mapDevWorkspaceToAgentSandboxStatus(devWorkspace)).toStrictEqual({
+      status: AgentSandboxStatus.FAILED,
+      reason: AgentSandboxFailureReason.PROGRESS_TIMEOUT,
+      message: 'start progress deadline exceeded during sync',
+    });
+  });
+
   test('maps a FailedStart condition without a message to Failed without a message key', () => {
     const devWorkspace = buildDevWorkspace(true, [{ type: 'FailedStart', status: 'True' }]);
 
@@ -128,6 +262,22 @@ describe('mapDevWorkspaceToAgentSandboxStatus', () => {
       {
         type: 'FailedStart',
         status: 'False',
+        reason: 'GatewayUnavailable',
+        message: 'the workspace gateway is unreachable',
+      },
+      { type: 'Ready', status: 'True' },
+    ]);
+
+    expect(mapDevWorkspaceToAgentSandboxStatus(devWorkspace)).toStrictEqual({
+      status: AgentSandboxStatus.RUNNING,
+    });
+  });
+
+  test('prefers a Ready condition over a stale FailedStart condition', () => {
+    const devWorkspace = buildDevWorkspace(true, [
+      {
+        type: 'FailedStart',
+        status: 'True',
         reason: 'GatewayUnavailable',
         message: 'the workspace gateway is unreachable',
       },
