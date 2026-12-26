@@ -51,11 +51,18 @@ export const AGENT_SAMPLES: readonly AgentSample[] = [
 ];
 
 /**
+ * Only harnesses with a published provider, computed once — the catalog is
+ * static for the lifetime of the session, and callers re-read the list on
+ * every render.
+ */
+const OFFERED_HARNESSES: (AgentHarness & { providerName: string })[] = AGENT_HARNESSES.filter(
+  (harness): harness is AgentHarness & { providerName: string } =>
+    harness.providerName !== undefined,
+);
+
+/**
  * Returns only harnesses with a published provider.
  */
 export function getOfferedHarnesses(): (AgentHarness & { providerName: string })[] {
-  return AGENT_HARNESSES.filter(
-    (harness): harness is AgentHarness & { providerName: string } =>
-      harness.providerName !== undefined,
-  );
+  return OFFERED_HARNESSES;
 }

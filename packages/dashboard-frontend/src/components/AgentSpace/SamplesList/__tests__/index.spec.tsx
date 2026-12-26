@@ -85,4 +85,20 @@ describe('AgentSamplesList', () => {
     expect(screen.getByTestId('agent-sample-card')).toHaveClass('pf-m-disabled');
     expect(screen.getByRole('button', { name: /Universal Developer Agent/ })).toBeDisabled();
   });
+
+  test('labels the hidden clickable action with the card title', () => {
+    renderComponent();
+
+    const card = screen.getByTestId('agent-sample-card');
+    const clickableAction = card.querySelector('.pf-v6-c-card__clickable-action');
+    expect(clickableAction).not.toBeNull();
+    expect(clickableAction).toHaveAttribute(
+      'aria-labelledby',
+      'agent-sample-card-universal-developer-agent-title',
+    );
+    // the label target is the title element, not the whole card
+    expect(
+      card.querySelector('#agent-sample-card-universal-developer-agent-title'),
+    ).toHaveTextContent('Universal Developer Agent');
+  });
 });

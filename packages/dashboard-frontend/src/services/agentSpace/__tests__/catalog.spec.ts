@@ -20,6 +20,12 @@ describe('agent space catalog', () => {
     expect(offered[0]).toMatchObject({ id: 'opencode', label: 'OpenCode' });
   });
 
+  test('should compute the offered harnesses once', () => {
+    // the catalog is static for the session - callers render against the
+    // same array on every call instead of re-running the filter
+    expect(getOfferedHarnesses()).toBe(getOfferedHarnesses());
+  });
+
   test('should keep unpublished harnesses in the catalog but not offer them', () => {
     expect(AGENT_HARNESSES.map(harness => harness.id)).toContain('claude');
     expect(getOfferedHarnesses().map(harness => harness.id)).not.toContain('claude');

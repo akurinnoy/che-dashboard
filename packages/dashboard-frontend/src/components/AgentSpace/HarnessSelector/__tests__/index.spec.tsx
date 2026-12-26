@@ -62,6 +62,14 @@ describe('HarnessSelector', () => {
     // the dropdown closes on select
     expect(screen.getByTestId('agent-harness-toggle')).toHaveAttribute('aria-expanded', 'false');
   });
+
+  test('the toggle shows a hint and is disabled when no harnesses are offered', () => {
+    renderComponent({ harnesses: [], selectedHarnessId: '', onSelect: mockOnSelect });
+
+    const toggle = screen.getByTestId('agent-harness-toggle');
+    expect(toggle).toHaveTextContent('No harnesses available');
+    expect(toggle).toBeDisabled();
+  });
 });
 
 function menuItem(element: HTMLElement): HTMLElement {

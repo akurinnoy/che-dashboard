@@ -13,10 +13,8 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
 import { Provider } from 'react-redux';
-import { NavigateFunction } from 'react-router-dom';
 
 import AgentSpaceDetails from '@/pages/AgentSpace/Details';
-import { ROUTE } from '@/Routes';
 import { subscribeAgentSandboxWatch } from '@/services/agentSpace/agentSandboxWatch';
 import { getAgentSandbox } from '@/services/backend-client/agentSandboxApi';
 import devfileApi from '@/services/devfileApi';
@@ -44,19 +42,8 @@ describe('AgentSpaceDetails', () => {
     jest.mocked(getAgentSandbox).mockResolvedValue(buildDevWorkspace('Running'));
   });
 
-  it('should navigate home and neither watch nor fetch when the feature flag is off', () => {
-    const navigate = jest.fn();
-
-    renderComponent(false, navigate);
-
-    expect(navigate).toHaveBeenCalledWith(ROUTE.HOME);
-    expect(subscribeAgentSandboxWatch).not.toHaveBeenCalled();
-    expect(getAgentSandbox).not.toHaveBeenCalled();
-    expect(unsubscribeMock).not.toHaveBeenCalled();
-  });
-
-  it('should watch and fetch the agent sandbox when the feature flag is on', async () => {
-    renderComponent(true);
+  it('should watch and fetch the agent sandbox', async () => {
+    renderComponent();
 
     expect(subscribeAgentSandboxWatch).toHaveBeenCalledTimes(1);
     expect(subscribeAgentSandboxWatch).toHaveBeenCalledWith(
@@ -75,7 +62,7 @@ describe('AgentSpaceDetails', () => {
 
   it('should show the live status delivered by the watch', async () => {
     jest.mocked(getAgentSandbox).mockResolvedValue(buildDevWorkspace('Starting'));
-    renderComponent(true);
+    renderComponent();
 
     const watchCallback = jest.mocked(subscribeAgentSandboxWatch).mock.calls[0][2];
     act(() => {
@@ -88,7 +75,7 @@ describe('AgentSpaceDetails', () => {
   });
 
   it('should unsubscribe from the watch on unmount', () => {
-    const { unmount } = renderComponent(true);
+    const { unmount } = renderComponent();
 
     unmount();
 
@@ -98,7 +85,7 @@ describe('AgentSpaceDetails', () => {
   it('should show an error alert when fetching the agent sandbox fails', async () => {
     jest.mocked(getAgentSandbox).mockRejectedValue(new Error('Failed to fetch the agent sandbox.'));
 
-    renderComponent(true);
+    renderComponent();
 
     await waitFor(() => expect(screen.getByTestId('agent-details-error')).toBeTruthy());
     expect(screen.getByTestId('agent-details-error')).toHaveTextContent(
@@ -115,7 +102,7 @@ describe('AgentSpaceDetails', () => {
       }),
     );
 
-    renderComponent(true);
+    renderComponent();
 
     const watchCallback = jest.mocked(subscribeAgentSandboxWatch).mock.calls[0][2];
     act(() => {
@@ -136,7 +123,7 @@ describe('AgentSpaceDetails', () => {
   it('should replace the fetch error with the status when the watch delivers an update', async () => {
     jest.mocked(getAgentSandbox).mockRejectedValue(new Error('Failed to fetch the agent sandbox.'));
 
-    renderComponent(true);
+    renderComponent();
 
     await waitFor(() => expect(screen.getByTestId('agent-details-error')).toBeTruthy());
 
@@ -161,14 +148,11 @@ describe('AgentSpaceDetails', () => {
     } as devfileApi.DevWorkspace;
   }
 
-  function renderComponent(
-    agentSandboxEnabled: boolean,
-    navigate: NavigateFunction = jest.fn(),
-  ): ReturnType<typeof render> {
-    const store = new MockStoreBuilder().withClusterConfig({ agentSandboxEnabled }).build();
+  function renderComponent(): ReturnType<typeof render> {
+    const store = new MockStoreBuilder().build();
     return render(
       <Provider store={store}>
-        <AgentSpaceDetails navigate={navigate} namespace={namespace} agentName={agentName} />
+        <AgentSpaceDetails namespace={namespace} agentName={agentName} />
       </Provider>,
     );
   }
