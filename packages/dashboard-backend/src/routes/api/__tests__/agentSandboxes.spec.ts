@@ -335,13 +335,19 @@ describe('Agent Sandboxes Routes', () => {
   });
 
   test('returns a typed 409 when a DevWorkspace already exists under the name', async () => {
+    // The devworkspace client rejects with the production createError
+    // wrapper, whose `name` is the caller-supplied API label — the guard
+    // must therefore match on the preserved `statusCode`, not on a class
+    // name.
     create.mockRejectedValueOnce(
-      Object.assign(
-        new Error('Unable to create devworkspace user-dev/my-sandbox: already exists'),
-        {
-          name: 'DevWorkspaceClientError',
-          statusCode: 409,
-        },
+      createError(
+        Object.assign(new Error('devworkspaces.workspace.devfile.io "my-sandbox" already exists'), {
+          code: 409,
+          headers: {},
+          body: { reason: 'AlreadyExists' },
+        }),
+        'CUSTOM_OBJECTS_API_ERROR',
+        `Unable to create devworkspace ${namespace}/my-sandbox`,
       ),
     );
 

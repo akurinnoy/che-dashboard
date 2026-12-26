@@ -44,14 +44,13 @@ export function sanitizeForErrorMessage(value: string): string {
 /**
  * Narrow structural check for a DevWorkspace name-collision error: the
  * Kubernetes API rejects a create whose metadata.name already exists with a
- * 409 status code, which the devworkspace client wraps preserving the code.
+ * 409 status code, which the devworkspace client wraps preserving the code
+ * on `statusCode` (the wrapper's `name` is a caller-supplied API label, not
+ * a stable class name). The only 409 reachable from the sandbox create call
+ * is a name collision, so a statusCode-based check cannot misclassify.
  */
 export function isDevWorkspaceNameCollisionError(
   error: unknown,
 ): error is Error & { statusCode: number } {
-  return (
-    error instanceof Error &&
-    error.name === 'DevWorkspaceClientError' &&
-    (error as { statusCode?: unknown }).statusCode === 409
-  );
+  return error instanceof Error && (error as { statusCode?: unknown }).statusCode === 409;
 }
