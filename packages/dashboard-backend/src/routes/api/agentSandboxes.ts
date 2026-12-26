@@ -149,6 +149,13 @@ export function registerAgentSandboxesRoutes(instance: FastifyInstance) {
       },
     );
 
+    // Like the lifecycle routes below, get-by-name deliberately does not
+    // re-verify the workload-kind attribute (AGENT_SANDBOX_WORKLOAD_KIND_ATTRIBUTE):
+    // it returns whatever DevWorkspace matches the name, mirroring the existing
+    // devworkspace routes' direct-operation style. Kubernetes RBAC already
+    // scopes access to the caller's own resources, a kind check would add a
+    // fetch round-trip per lookup, and the list endpoint is the authoritative
+    // filtered view of agent sandboxes.
     server.get(
       `${baseApiPath}/namespace/:namespace/agent-sandboxes/:sandboxName`,
       getSchema({ tags, params: namespacedSandboxSchema }),
@@ -164,6 +171,15 @@ export function registerAgentSandboxesRoutes(instance: FastifyInstance) {
       },
     );
 
+    // The lifecycle routes (start, stop, delete below) deliberately do not
+    // re-verify the workload-kind attribute (AGENT_SANDBOX_WORKLOAD_KIND_ATTRIBUTE):
+    // they operate directly on whatever DevWorkspace matches the name, mirroring
+    // the existing devworkspace routes' style. Kubernetes RBAC already scopes
+    // access to the caller's own resources, and a kind check would add a fetch
+    // round-trip per operation. The list endpoint is the authoritative filtered
+    // view of agent sandboxes. A DevWorkspace not created by this router may
+    // lack spec.started, in which case the start/stop `replace` op fails with
+    // the error the Kubernetes API returns.
     server.post(
       `${baseApiPath}/namespace/:namespace/agent-sandboxes/:sandboxName/start`,
       getSchema({ tags, params: namespacedSandboxSchema }),

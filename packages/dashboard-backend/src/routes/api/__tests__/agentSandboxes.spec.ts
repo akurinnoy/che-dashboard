@@ -337,16 +337,19 @@ describe('Agent Sandboxes Routes', () => {
       expect(listRes.statusCode).toEqual(200);
       expect(listRes.json().items).toHaveLength(1);
 
-      // start
-      patch.mockResolvedValueOnce({
-        headers: {},
-        devWorkspace: { ...created, spec: { ...created.spec, started: true } },
-      });
+      // start — the patched DevWorkspace reports a Ready condition
+      const startedReadySandbox = {
+        ...created,
+        spec: { ...created.spec, started: true },
+        status: { conditions: [{ type: 'Ready', status: 'True' }] },
+      } as unknown as V1alpha2DevWorkspace;
+      patch.mockResolvedValueOnce({ headers: {}, devWorkspace: startedReadySandbox });
       const startRes = await app
         .inject()
         .post(`${baseApiPath}/namespace/${namespace}/agent-sandboxes/${sandboxName}/start`);
       expect(startRes.statusCode).toEqual(200);
       expect(startRes.json().devWorkspace.spec.started).toBe(true);
+      expect(startRes.json().status.status).toBe(AgentSandboxStatus.RUNNING);
 
       // stop — the DevWorkspace still exists, only spec.started changed
       patch.mockResolvedValueOnce({
@@ -358,6 +361,7 @@ describe('Agent Sandboxes Routes', () => {
         .post(`${baseApiPath}/namespace/${namespace}/agent-sandboxes/${sandboxName}/stop`);
       expect(stopRes.statusCode).toEqual(200);
       expect(stopRes.json().devWorkspace.spec.started).toBe(false);
+      expect(stopRes.json().status.status).toBe(AgentSandboxStatus.STOPPED);
 
       // delete
       const deleteRes = await app
@@ -376,9 +380,17 @@ describe('Agent Sandboxes Routes', () => {
       expect(patch).toHaveBeenCalledWith(namespace, 'sandbox-1', [
         { op: 'replace', path: '/spec/started', value: true },
       ]);
+      // The default patch mock has spec.started true and no conditions yet.
+      expect(res.json().status.status).toBe(AgentSandboxStatus.STARTING);
     });
 
     test('stop patches only spec.started to false', async () => {
+      const stoppedSandbox = {
+        ...patchSandbox,
+        spec: { ...patchSandbox.spec, started: false },
+      } as unknown as V1alpha2DevWorkspace;
+      patch.mockResolvedValueOnce({ headers: {}, devWorkspace: stoppedSandbox });
+
       const res = await app
         .inject()
         .post(`${baseApiPath}/namespace/${namespace}/agent-sandboxes/sandbox-1/stop`);
@@ -388,6 +400,7 @@ describe('Agent Sandboxes Routes', () => {
       expect(patch).toHaveBeenCalledWith(namespace, 'sandbox-1', [
         { op: 'replace', path: '/spec/started', value: false },
       ]);
+      expect(res.json().status.status).toBe(AgentSandboxStatus.STOPPED);
       expect(deleteSandbox).not.toHaveBeenCalled();
     });
 
