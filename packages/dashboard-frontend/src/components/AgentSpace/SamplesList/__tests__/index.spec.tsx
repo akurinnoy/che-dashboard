@@ -1,0 +1,76 @@
+/*
+ * Copyright (c) 2018-2025 Red Hat, Inc.
+ * This program and the accompanying materials are made
+ * available under the terms of the Eclipse Public License 2.0
+ * which is available at https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
+ *
+ * Contributors:
+ *   Red Hat, Inc. - initial API and implementation
+ */
+
+import { fireEvent, render, screen } from '@testing-library/react';
+import React from 'react';
+
+import AgentSamplesList from '@/components/AgentSpace/SamplesList';
+import { AGENT_SAMPLES, AgentSample } from '@/services/agentSpace/catalog';
+
+describe('AgentSamplesList', () => {
+  let onSampleClick: jest.Mock;
+
+  function renderComponent(props: { isCreating?: boolean } = {}): void {
+    const { isCreating = false } = props;
+    render(
+      <AgentSamplesList
+        samples={AGENT_SAMPLES as AgentSample[]}
+        isCreating={isCreating}
+        onSampleClick={onSampleClick}
+      />,
+    );
+  }
+
+  beforeEach(() => {
+    onSampleClick = jest.fn();
+  });
+
+  afterEach(() => {
+    jest.clearAllMocks();
+  });
+
+  test('renders the panel title and the sample title as headings', () => {
+    renderComponent();
+    expect(screen.getByRole('heading', { name: 'Select a Sample' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Universal Developer Agent' })).toBeInTheDocument();
+  });
+
+  test('renders the sample description', () => {
+    renderComponent();
+    expect(
+      screen.getByText('Starts an agent with an empty /sandbox and no repository.'),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/no repository/i)).toBeInTheDocument();
+  });
+
+  test('clicking the sample card calls onSampleClick with the sample', () => {
+    renderComponent();
+    fireEvent.click(screen.getByTestId('agent-sample-card'));
+    expect(onSampleClick).toHaveBeenCalledTimes(1);
+    expect(onSampleClick).toHaveBeenCalledWith(AGENT_SAMPLES[0]);
+    expect(AGENT_SAMPLES[0].location).toBeUndefined();
+  });
+
+  test('pressing Enter on the sample card calls onSampleClick', () => {
+    renderComponent();
+    fireEvent.keyDown(screen.getByTestId('agent-sample-card'), { key: 'Enter' });
+    expect(onSampleClick).toHaveBeenCalledWith(AGENT_SAMPLES[0]);
+  });
+
+  test('does not call onSampleClick while creating', () => {
+    renderComponent({ isCreating: true });
+    const card = screen.getByTestId('agent-sample-card');
+    fireEvent.click(card);
+    fireEvent.keyDown(card, { key: 'Enter' });
+    expect(onSampleClick).not.toHaveBeenCalled();
+  });
+});
