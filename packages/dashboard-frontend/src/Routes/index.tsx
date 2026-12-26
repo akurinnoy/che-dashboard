@@ -33,6 +33,8 @@ export enum ROUTE {
   FACTORY_LOADER_URL = '/load-factory?url=:url',
   USER_PREFERENCES = '/user-preferences',
   USER_PREFERENCES_TAB = '/user-preferences?tab=:tabId',
+  AGENT_SPACE_CREATE = '/agents/create',
+  AGENT_SPACE_DETAILS = '/agents/:namespace/:agentName',
 }
 
 export type WorkspaceRouteParams = Params<'namespace' | 'workspaceName'>;

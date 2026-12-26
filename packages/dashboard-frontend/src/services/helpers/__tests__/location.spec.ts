@@ -12,7 +12,13 @@
 
 import { Location } from 'react-router-dom';
 
-import { buildWorkspaceDetailsLocation, toHref } from '@/services/helpers/location';
+import { ROUTE } from '@/Routes';
+import {
+  buildAgentSpaceCreateLocation,
+  buildAgentSpaceDetailsLocation,
+  buildWorkspaceDetailsLocation,
+  toHref,
+} from '@/services/helpers/location';
 import { constructWorkspace } from '@/services/workspace-adapter';
 import { DevWorkspaceBuilder } from '@/store/__mocks__/devWorkspaceBuilder';
 
@@ -34,5 +40,22 @@ describe('location', () => {
       .withNamespace('che-user');
     const workspace = constructWorkspace(devWorkspaceBuilder.build());
     expect(buildWorkspaceDetailsLocation(workspace).pathname).toEqual(`/workspace/che-user/wksp`);
+  });
+});
+
+describe('agent space locations', () => {
+  test('buildAgentSpaceCreateLocation', () => {
+    expect(buildAgentSpaceCreateLocation()).toEqual('/agents/create');
+    expect(buildAgentSpaceCreateLocation()).toEqual(ROUTE.AGENT_SPACE_CREATE);
+  });
+
+  test('buildAgentSpaceDetailsLocation', () => {
+    expect(buildAgentSpaceDetailsLocation('user-namespace', 'agent-sandbox-abcd1234')).toEqual(
+      '/agents/user-namespace/agent-sandbox-abcd1234',
+    );
+  });
+
+  test('ROUTE.AGENT_SPACE_DETAILS', () => {
+    expect(ROUTE.AGENT_SPACE_DETAILS).toEqual('/agents/:namespace/:agentName');
   });
 });
