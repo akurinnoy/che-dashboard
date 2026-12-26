@@ -42,9 +42,13 @@ export const AGENT_SANDBOX_POD_ANNOTATION =
  * The lifecycle status of an agent sandbox.
  */
 export enum AgentSandboxStatus {
+  /** The sandbox is being provisioned and has not reported a terminal condition yet */
   STARTING = 'Starting',
+  /** The sandbox DevWorkspace reported a Ready condition and the sandbox is usable */
   RUNNING = 'Running',
+  /** The sandbox is not running (spec.started is false) but is still listed and can be restarted */
   STOPPED = 'Stopped',
+  /** The sandbox DevWorkspace reported a FailedStart condition and cannot start */
   FAILED = 'Failed',
 }
 
@@ -52,7 +56,9 @@ export enum AgentSandboxStatus {
  * The machine-readable reason of an agent sandbox failure.
  */
 export enum AgentSandboxFailureReason {
+  /** The sandbox gateway route could not be reached while the sandbox was starting */
   GATEWAY_UNREACHABLE = 'GatewayUnreachable',
+  /** The sandbox exceeded the allowed progress window before becoming ready */
   PROGRESS_TIMEOUT = 'ProgressTimeout',
 }
 
@@ -61,11 +67,20 @@ export enum AgentSandboxFailureReason {
  * The UI maps these codes to user-facing messages.
  */
 export enum AgentSandboxErrorCode {
+  /** The agent sandbox feature is turned off in the cluster configuration */
   AGENT_SANDBOX_DISABLED = 'AgentSandboxDisabled',
+  /** The cluster configuration does not define the agent sandbox image */
   IMAGE_NOT_CONFIGURED = 'ImageNotConfigured',
+  /** The configured agent sandbox image is not pinned by digest */
   IMAGE_WITHOUT_DIGEST = 'ImageWithoutDigest',
+  /** The DevWorkspace workload kind attribute is missing or not the agent sandbox kind */
   UNKNOWN_WORKLOAD_KIND = 'UnknownWorkloadKind',
+  /** A provisioned sandbox would change its workload kind, which is not allowed */
   WORKLOAD_KIND_IMMUTABLE = 'WorkloadKindImmutable',
+  /** The devfile carries more than one container component */
   TOO_MANY_CONTAINER_COMPONENTS = 'TooManyContainerComponents',
+  /** The requested provider name does not match the allowed pattern */
   INVALID_PROVIDER_NAME = 'InvalidProviderName',
+  /** The requested sandbox name is not a valid DNS-1123 label */
+  INVALID_SANDBOX_NAME = 'InvalidSandboxName',
 }

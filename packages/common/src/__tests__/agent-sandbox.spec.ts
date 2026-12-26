@@ -92,6 +92,9 @@ describe('AgentSandboxErrorCode', () => {
     expect(AgentSandboxErrorCode.INVALID_PROVIDER_NAME).toBe(
       'InvalidProviderName',
     );
+    expect(AgentSandboxErrorCode.INVALID_SANDBOX_NAME).toBe(
+      'InvalidSandboxName',
+    );
   });
 });
 
