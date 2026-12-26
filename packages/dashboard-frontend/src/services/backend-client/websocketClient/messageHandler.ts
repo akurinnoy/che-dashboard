@@ -59,13 +59,23 @@ export class WebSocketMessageHandler {
 
   /**
    * Notifies all listeners for the given channel.
+   * The listener list is snapshotted before dispatching, so a listener
+   * removing another one mid-dispatch does not skip the remaining
+   * listeners, and each listener runs in its own try/catch, so one
+   * throwing listener does not abort the dispatch loop.
    */
   public notifyListeners(event: MessageEvent<string>): void {
     try {
       const dataMessage = this.parseMessageEvent(event);
       const { channel, message } = dataMessage;
-      const listeners = this.listeners.get(channel) || [];
-      listeners.forEach(listener => listener(message));
+      const listeners = [...(this.listeners.get(channel) ?? [])];
+      listeners.forEach(listener => {
+        try {
+          listener(message);
+        } catch (e) {
+          console.warn(helpers.errors.getMessage(e), event.data);
+        }
+      });
     } catch (e) {
       console.warn(helpers.errors.getMessage(e), event.data);
     }
