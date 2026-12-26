@@ -63,10 +63,11 @@ Key components:
 ### 7. Agent Sandboxes
 
 - Backend contract for agent sandboxes — OpenShell DevWorkspaces managed via a REST API (create, list, get, start, stop, delete)
-- The feature is gated by the CheCluster `spec.agentSandbox.enabled` flag; the sandbox image comes from `spec.agentSandbox.image` and must be digest-pinned
+- The feature is gated by the CheCluster `spec.agentSandbox.enabled` flag on create only — existing sandboxes remain gettable, stoppable and deletable while the flag is off, so operators can wind them down; the sandbox image comes from `spec.agentSandbox.image` and must be digest-pinned
 - Shared constants and DTOs in the common package: workload-kind/provider attributes, sandbox pod annotation, `AgentSandboxStatus` (Starting/Running/Stopped/Failed), failure reasons, error codes
 - DevWorkspace-to-sandbox status mapping, with `GatewayUnreachable` and `ProgressTimeout` failure reasons surfaced to the UI
-- Terminal-relay pod ownership helper: resolves the sandbox pod name from the annotation published by the DevWorkspace operator, re-resolved per use
+- Terminal-relay pod ownership helper: resolves the sandbox pod name from the annotation published by the DevWorkspace operator, re-resolved per use; the annotation is writable by users holding DevWorkspace update rights, so the resolver validates its shape and the relay must verify pod ownership independently
+- The routes require an operator build that accepts the `openshell` workload kind; the feature is not backward-compatible with older operators once the flag is on
 - UI, terminal relay, and provider credentials are out of scope
 
 ## Architecture
@@ -152,14 +153,29 @@ src/
 
 ### Agent Sandboxes
 
-- `POST /dashboard/api/namespace/:namespace/agent-sandboxes` — creates the sandbox DevWorkspace; 200 `AgentSandbox` `{ devWorkspace, status }`
+- `POST /dashboard/api/namespace/:namespace/agent-sandboxes` — creates the sandbox DevWorkspace; 200 `AgentSandbox` `{ devWorkspace, status }` (matching the house style of the other create routes); a create colliding with an existing DevWorkspace name returns 409 `SandboxAlreadyExists`
 - `GET /dashboard/api/namespace/:namespace/agent-sandboxes` — `AgentSandboxList` of OpenShell sandboxes only, with mapped statuses
 - `GET /dashboard/api/namespace/:namespace/agent-sandboxes/:sandboxName` — `AgentSandbox`
-- `POST /dashboard/api/namespace/:namespace/agent-sandboxes/:sandboxName/start` — patches `spec.started` to `true`; `AgentSandbox`
+- `POST /dashboard/api/namespace/:namespace/agent-sandboxes/:sandboxName/start` — fetches and verifies the target is an agent sandbox, then patches `spec.started` to `true`; `AgentSandbox`
 - `POST /dashboard/api/namespace/:namespace/agent-sandboxes/:sandboxName/stop` — patches `spec.started` to `false` only (the DevWorkspace and its sandbox gateway route are kept; cleanup is the operator's); `AgentSandbox`
 - `DELETE /dashboard/api/namespace/:namespace/agent-sandboxes/:sandboxName` — 204; the operator's finalizer performs the cleanup
 
-Agent-sandbox-specific validation failures return a 400 `AgentSandboxErrorResponse` `{ code, message }` with `AgentSandboxErrorCode` keys (feature disabled, image not configured, image without digest, invalid provider name, invalid sandbox name). Payload JSON-schema failures (missing or mistyped fields) produce Fastify's default 400 error body instead.
+The by-name routes validate `sandboxName` as a DNS-1123 label (max 63 characters) before any cluster access, and verify the fetched DevWorkspace's workload-kind attribute before reading or mutating it: a DevWorkspace that is not an agent sandbox yields a typed 404, so a regular IDE workspace under the same name cannot be read, patched or deleted through the agent sandbox routes. A DevWorkspace that does not exist at all propagates the Kubernetes API 404 unchanged.
+
+`spec.agentSandbox.enabled` gates only create — existing sandboxes stay gettable, stoppable and deletable while the flag is off. Request input is constrained by the JSON schema: `repositoryUrl` must be an http(s) URL, `revision` is charset-restricted because it flows into a git checkout, and `name`/`providerName` are capped at 63 characters (an over-long value gets Fastify's default 400 validation body).
+
+Agent-sandbox-specific validation failures return an `AgentSandboxErrorResponse` `{ code, message }` — 404 for `SandboxNotFound`, 409 for `SandboxAlreadyExists`, 400 for every other code — with these `AgentSandboxErrorCode` keys:
+
+- `AgentSandboxDisabled` — create only; `spec.agentSandbox.enabled` is false
+- `ImageNotConfigured` — create only; `spec.agentSandbox.image` is missing
+- `ImageWithoutDigest` — create only; the configured image is not digest-pinned
+- `InvalidProviderName` — create; the provider name does not match the allowed pattern
+- `InvalidSandboxName` — create and the by-name routes; the name is not a DNS-1123 label
+- `SandboxNotFound` — by-name routes; a DevWorkspace exists under the name but is not an agent sandbox
+- `SandboxAlreadyExists` — create; a DevWorkspace already exists under the requested name
+- `UnknownWorkloadKind`, `WorkloadKindImmutable`, `TooManyContainerComponents` — surface only from the defensive pre-validation of the built object (a builder regression or a future update flow), never from a well-formed request
+
+Payload JSON-schema failures (missing or mistyped fields) produce Fastify's default 400 error body instead. The routes require an operator build that accepts the `openshell` workload kind; older operator builds reject the workload-kind attribute once the feature flag is on.
 
 ### Workspace Storage
 
@@ -194,7 +210,7 @@ Agent-sandbox-specific validation failures return a 400 `AgentSandboxErrorRespon
 - **Workspace storage**: every call uses the user token, except two read-only fallbacks with the dashboard service account: reading a StorageClass (`allowVolumeExpansion`) when the user may not, and reading the CheCluster default PVC strategy.
 - **Rate limiting**: applied to API routes via `@fastify/rate-limit`.
 - **Dependency pinning**: all transitive dependencies with known CVEs are pinned via `resolutions` in the root `package.json`.
-- **Agent sandboxes**: the sandbox image always comes from cluster configuration (CheCluster `spec.agentSandbox.image`), never user input, and must be digest-pinned; every DevWorkspace operation uses the caller's token, so Kubernetes RBAC enforces sandbox ownership; the sandbox pod name is read from the annotation published by the DevWorkspace operator, never from client input; provider names are pass-through values validated syntactically only — authoritative validation happens at the gateway when the sandbox starts.
+- **Agent sandboxes**: the sandbox image always comes from cluster configuration (CheCluster `spec.agentSandbox.image`), never user input, and must be digest-pinned; every DevWorkspace operation uses the caller's token, so Kubernetes RBAC enforces sandbox ownership; the by-name routes verify the workload-kind attribute, so only agent sandboxes are addressable through them; the sandbox pod name is read from the annotation published by the DevWorkspace operator rather than from the terminal-relay request, but that annotation is writable by users holding DevWorkspace update rights, so the resolver validates its shape and the terminal relay must independently verify pod ownership (e.g. via ownerReferences against the sandbox's DevWorkspace) before using the resolved name; provider names are pass-through values validated syntactically only — authoritative validation happens at the gateway when the sandbox starts.
 
 ## Development
 
