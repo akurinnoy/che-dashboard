@@ -66,6 +66,18 @@ describe('Agent Space routing', () => {
 
       expect(screen.queryByTestId('create-agent-container')).toBeNull();
     });
+
+    it('should not render the Agent Details page for "/agents/:namespace/:agentName"', async () => {
+      const store = new MockStoreBuilder()
+        .withClusterConfig({ agentSandboxEnabled: false })
+        .build();
+      render(getComponent('/agents/user-namespace/agent-sandbox-abcd1234', store));
+
+      // the gate redirects home; with no workspaces the user lands on Get Started
+      await waitFor(() => expect(screen.getByText('Create Workspace')).toBeTruthy());
+
+      expect(screen.queryByTestId('agent-details-container')).toBeNull();
+    });
   });
 });
 
