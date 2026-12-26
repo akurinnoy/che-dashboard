@@ -13,6 +13,7 @@
 import { api } from '@eclipse-che/common';
 import WS from 'jest-websocket-mock';
 
+import { WebSocketMessageHandler } from '@/services/backend-client/websocketClient/messageHandler';
 import { delay } from '@/services/helpers/delay';
 
 import { ConnectionEvent, WebsocketClient } from '..';
@@ -503,6 +504,60 @@ describe('websocketClient', () => {
       expect(notifyListenersSpy).toHaveBeenCalledWith(
         expect.objectContaining({ data: 'test message' }),
       );
+    });
+
+    it('should remove a previously added channel message listener', () => {
+      const websocketClient = createClient();
+
+      const messageHandler = (
+        websocketClient as unknown as {
+          messageHandler: WebSocketMessageHandler;
+        }
+      ).messageHandler;
+      const removeListenerSpy = jest.spyOn(messageHandler, 'removeListener');
+
+      const channel = api.webSocket.Channel.EVENT;
+      const listener = () => undefined;
+      websocketClient.addChannelMessageListener(channel, listener);
+
+      websocketClient.removeChannelMessageListener(channel, listener);
+
+      expect(removeListenerSpy).toHaveBeenCalledTimes(1);
+      expect(removeListenerSpy).toHaveBeenCalledWith(channel, listener);
+    });
+
+    it('should stop notifying the removed channel message listener', async () => {
+      const websocketClient = createClient();
+      const serverMock = new WS('ws://localhost/dashboard/api/websocket');
+
+      const listener = jest.fn();
+      websocketClient.addChannelMessageListener(api.webSocket.Channel.EVENT, listener);
+
+      websocketClient.connect();
+      await serverMock.connected;
+
+      const dataMessage = JSON.stringify({
+        channel: 'event',
+        message: { eventPhase: 'ERROR', status: {} },
+      });
+
+      serverMock.send(dataMessage);
+      await delay(100);
+      expect(listener).toHaveBeenCalledTimes(1);
+
+      websocketClient.removeChannelMessageListener(api.webSocket.Channel.EVENT, listener);
+
+      serverMock.send(dataMessage);
+      await delay(100);
+      expect(listener).toHaveBeenCalledTimes(1);
+    });
+
+    it('should not throw when removing a channel message listener that was not added', () => {
+      const websocketClient = createClient();
+
+      expect(() =>
+        websocketClient.removeChannelMessageListener(api.webSocket.Channel.EVENT, () => undefined),
+      ).not.toThrow();
     });
   });
 });
