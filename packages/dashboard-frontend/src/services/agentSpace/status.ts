@@ -1,0 +1,166 @@
+/*
+ * Copyright (c) 2018-2025 Red Hat, Inc.
+ * This program and the accompanying materials are made
+ * available under the terms of the Eclipse Public License 2.0
+ * which is available at https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
+ *
+ * Contributors:
+ *   Red Hat, Inc. - initial API and implementation
+ */
+
+import {
+  AgentSandboxFailureReason,
+  AgentSandboxStatus,
+  type AgentSandboxStatusInfo,
+} from '@eclipse-che/common';
+
+import devfileApi from '@/services/devfileApi';
+
+/**
+ * The lifecycle status of an agent sandbox as shown by the UI.
+ */
+export type AgentStatus = 'Starting' | 'Running' | 'Stopped' | 'Failed';
+
+/**
+ * The user-facing description of an agent sandbox status: the status itself,
+ * its visible label, and an optional failure explanation.
+ */
+export interface AgentStatusDescriptor {
+  status: AgentStatus;
+  label: string;
+  reason: string | undefined;
+}
+
+/**
+ * The visible label of every agent sandbox status.
+ */
+export const AGENT_STATUS_LABELS: Record<AgentStatus, string> = {
+  Starting: 'Starting',
+  Running: 'Running',
+  Stopped: 'Stopped',
+  Failed: 'Failed',
+};
+
+const GATEWAY_UNREACHABLE_MESSAGE =
+  'The agent sandbox gateway is unreachable. Make sure the cluster route is reachable and start the agent again.';
+
+const PROGRESS_TIMEOUT_MESSAGE =
+  'The agent sandbox did not become ready in time and the start timed out. Start the agent again or contact the administrator.';
+
+/**
+ * Converts the contract status enum to the UI status.
+ */
+function toAgentStatus(status: AgentSandboxStatus): AgentStatus {
+  switch (status) {
+    case AgentSandboxStatus.STARTING:
+      return 'Starting';
+    case AgentSandboxStatus.RUNNING:
+      return 'Running';
+    case AgentSandboxStatus.STOPPED:
+      return 'Stopped';
+    case AgentSandboxStatus.FAILED:
+      return 'Failed';
+  }
+}
+
+/**
+ * Builds a descriptor from a status and an optional failure explanation.
+ * A failure explanation only makes sense for a failed or stopped sandbox —
+ * a stopped sandbox can carry the reason of the failure that preceded the stop.
+ */
+function describeStatus(status: AgentStatus, reason?: string): AgentStatusDescriptor {
+  return { status, label: AGENT_STATUS_LABELS[status], reason };
+}
+
+/**
+ * Resolves the user-facing failure explanation of a status info:
+ * the classified reason message when the reason is known, the raw
+ * message otherwise.
+ */
+function describeFailureReason(statusInfo: AgentSandboxStatusInfo): string | undefined {
+  switch (statusInfo.reason) {
+    case AgentSandboxFailureReason.GATEWAY_UNREACHABLE:
+      return GATEWAY_UNREACHABLE_MESSAGE;
+    case AgentSandboxFailureReason.PROGRESS_TIMEOUT:
+      return PROGRESS_TIMEOUT_MESSAGE;
+    default:
+      return statusInfo.message;
+  }
+}
+
+/**
+ * Describes a status info reported by the backend.
+ */
+function describeStatusInfo(statusInfo: AgentSandboxStatusInfo): AgentStatusDescriptor {
+  const status = toAgentStatus(statusInfo.status);
+  const reason =
+    status === 'Failed' || status === 'Stopped' ? describeFailureReason(statusInfo) : undefined;
+  return describeStatus(status, reason);
+}
+
+/**
+ * Derives the status from the DevWorkspace alone, mirroring the backend
+ * mapping: a `false` `spec.started` wins over every condition; a `Ready:
+ * True` condition is checked before a `FailedStart: True` condition so a
+ * stale failure cannot mask a recovered sandbox; a `FailedStart: True`
+ * condition marks a failure explained by the condition message; the phase
+ * is the fallback when no condition decides.
+ */
+function describeDevWorkspace(devworkspace: devfileApi.DevWorkspace): AgentStatusDescriptor {
+  if (devworkspace.spec?.started === false) {
+    return describeStatus('Stopped');
+  }
+
+  const conditions = devworkspace.status?.conditions ?? [];
+  const ready = conditions.some(
+    condition => condition.type === 'Ready' && condition.status === 'True',
+  );
+  if (ready) {
+    return describeStatus('Running');
+  }
+
+  const failedStart = conditions.find(
+    condition => condition.type === 'FailedStart' && condition.status === 'True',
+  );
+  if (failedStart) {
+    return describeStatus('Failed', failedStart.message);
+  }
+
+  switch (devworkspace.status?.phase) {
+    case 'Running':
+      return describeStatus('Running');
+    case 'Failed':
+      return describeStatus('Failed');
+    default:
+      return describeStatus('Starting');
+  }
+}
+
+/**
+ * Maps a DevWorkspace and its backend-reported status info to the
+ * user-facing status descriptor of an agent sandbox.
+ *
+ * The status info wins when present: it is the backend's authoritative
+ * mapping of the DevWorkspace, so the DevWorkspace phase is ignored.
+ * Without a status info — live watch updates deliver only a DevWorkspace —
+ * the backend mapping is mirrored: a `false` `spec.started` maps to
+ * `Stopped` regardless of the phase, a `Ready: True` condition maps to
+ * `Running` before a `FailedStart: True` condition is considered, a
+ * `FailedStart: True` condition maps to `Failed` explained by the
+ * condition message, and everything else is still `Starting` unless the
+ * phase says otherwise. Missing inputs map to the safe `Stopped` default.
+ */
+export function getAgentStatus(
+  devworkspace: devfileApi.DevWorkspace | undefined,
+  statusInfo: AgentSandboxStatusInfo | undefined,
+): AgentStatusDescriptor {
+  if (statusInfo) {
+    return describeStatusInfo(statusInfo);
+  }
+  if (!devworkspace) {
+    return describeStatus('Stopped');
+  }
+  return describeDevWorkspace(devworkspace);
+}
