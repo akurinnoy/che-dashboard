@@ -86,6 +86,14 @@ export default async function buildApp(server: FastifyInstance): Promise<unknown
 
   await server.register(rateLimit);
 
+  // The websocket plugin must be queued before any `{ websocket: true }`
+  // route is added: its onRoute hook is what turns such a route into a
+  // websocket route, and it only wraps routes registered after it. Added
+  // earlier, the handler receives `(request, reply)` instead of
+  // `(socket, request)` and the exec connection dies at the first
+  // `ws.on(...)` with `TypeError: ws.on is not a function`.
+  const websocketPluginQueued = registerWebSocket(server);
+
   // Registered outside the allSettled block on purpose: the exec route
   // refuses to be wired to the mock cluster plumbing outside a local run,
   // and that refusal must terminate startup instead of being swallowed as
@@ -93,7 +101,7 @@ export default async function buildApp(server: FastifyInstance): Promise<unknown
   registerAgentSandboxExecRoute(server);
 
   return Promise.allSettled([
-    registerWebSocket(server),
+    websocketPluginQueued,
 
     isLocalRun() ? registerLocalRun(server) : Promise.resolve(),
 
