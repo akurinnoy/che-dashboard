@@ -155,4 +155,62 @@ describe('messageHandler', () => {
       '{"channel":"event","message":{}}',
     );
   });
+
+  it('should not skip listeners when one is removed during a dispatch', () => {
+    const messageHandler = new WebSocketMessageHandler();
+    const listener3 = jest.fn();
+    const listener2 = jest.fn();
+    // Removing a listener while dispatching used to shift the live array
+    // and skip the next listener in the loop.
+    const listener1 = jest.fn(() => {
+      messageHandler.removeListener(api.webSocket.Channel.EVENT, listener2);
+    });
+
+    messageHandler.addListener(api.webSocket.Channel.EVENT, listener1);
+    messageHandler.addListener(api.webSocket.Channel.EVENT, listener2);
+    messageHandler.addListener(api.webSocket.Channel.EVENT, listener3);
+
+    const data = {
+      channel: api.webSocket.Channel.EVENT,
+      message: {
+        eventPhase: api.webSocket.EventPhase.ADDED,
+        event: {} as CoreV1Event,
+      },
+    } as api.webSocket.EventData;
+    const messageEvent = {
+      data: JSON.stringify(data),
+    } as MessageEvent<string>;
+    messageHandler.notifyListeners(messageEvent);
+
+    expect(listener1).toHaveBeenCalledTimes(1);
+    expect(listener2).toHaveBeenCalledTimes(1);
+    expect(listener3).toHaveBeenCalledTimes(1);
+  });
+
+  it('should keep notifying other listeners when one throws', () => {
+    const messageHandler = new WebSocketMessageHandler();
+    const listener2 = jest.fn();
+    const listener1 = jest.fn(() => {
+      throw new Error('listener boom');
+    });
+
+    messageHandler.addListener(api.webSocket.Channel.EVENT, listener1);
+    messageHandler.addListener(api.webSocket.Channel.EVENT, listener2);
+
+    const consoleWarn = jest.spyOn(console, 'warn').mockImplementation();
+    const data = {
+      channel: api.webSocket.Channel.EVENT,
+      message: {
+        eventPhase: api.webSocket.EventPhase.ADDED,
+        event: {} as CoreV1Event,
+      },
+    } as api.webSocket.EventData;
+    const messageEvent = {
+      data: JSON.stringify(data),
+    } as MessageEvent<string>;
+    messageHandler.notifyListeners(messageEvent);
+
+    expect(listener2).toHaveBeenCalledTimes(1);
+    expect(consoleWarn).toHaveBeenCalledWith('listener boom', messageEvent.data);
+  });
 });

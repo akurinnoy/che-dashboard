@@ -82,16 +82,7 @@ describe('AgentSpaceDetails', () => {
     jest.mocked(fetchEvents).mockResolvedValue(buildEventList([buildAgentEvent()]));
   });
 
-  it('should navigate home and neither watch nor fetch when the feature flag is off', () => {
-    renderComponent(false, navigateMock);
-
-    expect(navigateMock).toHaveBeenCalledWith(ROUTE.HOME);
-    expect(subscribeAgentSandboxWatch).not.toHaveBeenCalled();
-    expect(getAgentSandbox).not.toHaveBeenCalled();
-    expect(unsubscribeMock).not.toHaveBeenCalled();
-  });
-
-  it('should watch and fetch the agent sandbox when the feature flag is on', async () => {
+  it('should watch and fetch the agent sandbox', async () => {
     renderComponent(true);
 
     expect(subscribeAgentSandboxWatch).toHaveBeenCalledTimes(1);

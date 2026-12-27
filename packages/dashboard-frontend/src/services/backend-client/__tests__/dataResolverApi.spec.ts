@@ -10,59 +10,57 @@
  *   Red Hat, Inc. - initial API and implementation
  */
 
-import common from '@eclipse-che/common';
-import mockAxios, { AxiosError } from 'axios';
-
+import { getAxiosInstance } from '@/services/axios-wrapper/getAxiosInstance';
+import { dashboardBackendPrefix } from '@/services/backend-client/const';
 import { getDataResolver } from '@/services/backend-client/dataResolverApi';
-import { che } from '@/services/models';
 
-describe('Data Resolver API', () => {
-  const mockPost = mockAxios.post as jest.Mock;
-
-  const registryLocation = 'http://127.0.0.1:8080/dashboard/devfile-registry/devfiles/index.json';
-  const metaData: che.DevfileMetaData[] = [
-    {
-      displayName: 'Empty Workspace',
-      description:
-        'Start an empty remote development environment and create files or clone a git repository afterwards',
-      tags: ['Empty'],
-      icon: '/images/empty.svg',
-      links: {
-        v2: '/devfiles/empty.yaml',
-      },
-    },
-  ];
+describe('getDataResolver', () => {
+  const location = 'https://github.com/org/repo';
 
   afterEach(() => {
-    jest.resetAllMocks();
+    jest.restoreAllMocks();
+    jest.useRealTimers();
   });
 
-  describe('resolve registry metadata', () => {
-    it('should call "/dashboard/api/data/resolver"', async () => {
-      mockPost.mockResolvedValueOnce({
-        data: metaData,
+  it('posts the location to the resolver through the shared axios instance', async () => {
+    const postSpy = jest
+      .spyOn(getAxiosInstance(), 'post')
+      .mockResolvedValue({ data: { resolved: true } });
+
+    await getDataResolver(location);
+
+    expect(postSpy).toHaveBeenCalledWith(
+      `${dashboardBackendPrefix}/data/resolver`,
+      { url: location },
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
+  });
+
+  it('rejects with the wrapped message when the request fails', async () => {
+    jest.spyOn(getAxiosInstance(), 'post').mockRejectedValue(new Error('boom'));
+
+    await expect(getDataResolver(location)).rejects.toThrow('Failed to resolve data. boom');
+  });
+
+  it('rejects within the timeout when the resolver never answers', async () => {
+    jest.useFakeTimers();
+    const instance = getAxiosInstance();
+    const originalAdapter = instance.defaults.adapter;
+    // An adapter that hangs forever: it only settles when the request's
+    // abort signal fires, so the timeout must come from the caller.
+    instance.defaults.adapter = config =>
+      new Promise((_resolve, reject) => {
+        const signal = config.signal as unknown as AbortSignal | undefined;
+        if (signal) {
+          signal.addEventListener('abort', () => reject(new Error('canceled')));
+        }
       });
-      const data = await getDataResolver(registryLocation);
 
-      expect(mockPost).toHaveBeenCalledWith('/dashboard/api/data/resolver', {
-        url: 'http://127.0.0.1:8080/dashboard/devfile-registry/devfiles/index.json',
-      });
-      expect(data).toEqual(metaData);
-    });
+    const assertion = expect(getDataResolver(location)).rejects.toThrow('Failed to resolve data.');
 
-    it('should return an error message', async () => {
-      mockPost.mockRejectedValueOnce({
-        code: '500',
-        message: 'Something unexpected happened.',
-      } as AxiosError);
-      let errorMessage: string | undefined;
-      try {
-        await getDataResolver(registryLocation);
-      } catch (err) {
-        errorMessage = common.helpers.errors.getMessage(err);
-      }
+    await jest.advanceTimersByTimeAsync(15000);
 
-      expect(errorMessage).toEqual('Failed to resolve data. Something unexpected happened.');
-    });
+    await assertion;
+    instance.defaults.adapter = originalAdapter;
   });
 });

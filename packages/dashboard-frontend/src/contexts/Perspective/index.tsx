@@ -10,7 +10,8 @@
  *   Red Hat, Inc. - initial API and implementation
  */
 
-import React, { createContext, useState } from 'react';
+import React, { createContext, useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 
 export type Perspective = 'workspaces' | 'agentSpace';
 
@@ -30,14 +31,32 @@ export const PerspectiveContext: React.Context<PerspectiveContextValue> =
     setPerspective: () => {},
   });
 
-export function PerspectiveProvider(props: {
-  children: React.ReactNode;
-  /** Test hook only: sessions always start on Workspaces and the mode is never persisted. */
-  initialPerspective?: Perspective;
-}): React.JSX.Element {
-  const [perspective, setPerspective] = useState<Perspective>(
-    props.initialPerspective ?? 'workspaces',
-  );
+/** The path prefix shared by every agent space route. */
+const AGENT_SPACE_PATH_PREFIX = '/agents';
+
+/**
+ * Derives the perspective from a router path: the agent space routes live
+ * under `/agents`, everything else belongs to the workspaces perspective.
+ */
+export function derivePerspectiveFromPath(pathname: string): Perspective {
+  return pathname.startsWith(AGENT_SPACE_PATH_PREFIX) ? 'agentSpace' : 'workspaces';
+}
+
+/**
+ * Keeps the perspective glued to the active route: a fresh session that
+ * deep-links into an `/agents` route starts on the Agents perspective, and
+ * browser Back/Forward between the route classes restores the matching one.
+ * The masthead switcher sets the state and navigates, so its own navigation
+ * round-trips through the route listener here harmlessly.
+ */
+export function PerspectiveProvider(props: { children: React.ReactNode }): React.JSX.Element {
+  const location = useLocation();
+  const routePerspective = derivePerspectiveFromPath(location.pathname);
+  const [perspective, setPerspective] = useState<Perspective>(routePerspective);
+
+  useEffect(() => {
+    setPerspective(routePerspective);
+  }, [routePerspective]);
 
   return (
     <PerspectiveContext.Provider value={{ perspective, setPerspective }}>

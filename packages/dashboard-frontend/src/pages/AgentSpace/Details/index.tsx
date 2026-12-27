@@ -41,7 +41,6 @@ import {
 } from '@/components/AgentSpace/AgentsTable';
 import DeleteAgentModal from '@/components/AgentSpace/DeleteAgentModal';
 import Head from '@/components/Head';
-import { ROUTE } from '@/Routes';
 import {
   AgentSandboxWatchHandle,
   subscribeAgentSandboxWatch,
@@ -60,7 +59,6 @@ import {
   buildAgentSpaceListLocation,
 } from '@/services/helpers/location';
 import { RootState } from '@/store';
-import { selectAgentSandboxEnabled } from '@/store/ClusterConfig/selectors';
 import { selectDefaultNamespace } from '@/store/InfrastructureNamespaces/selectors';
 
 type PendingAction = 'start' | 'stop';
@@ -125,6 +123,10 @@ function getCreationTime(devworkspace: devfileApi.DevWorkspace | undefined): str
   return getFormattedDate(createdMs);
 }
 
+/**
+ * The flag-off gate lives on the route (AgentSpaceGate), which unmounts this
+ * page when the feature is turned off — including on mid-session flips.
+ */
 export class AgentSpaceDetails extends React.PureComponent<Props, State> {
   state: State = {
     devworkspace: undefined,
@@ -154,11 +156,6 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
   private actionRequestToken = 0;
 
   public componentDidMount(): void {
-    if (!this.props.agentSandboxEnabled) {
-      this.props.navigate(ROUTE.HOME);
-      return;
-    }
-
     const { namespace, agentName } = this.props;
     this.watchHandle = subscribeAgentSandboxWatch(
       namespace,
@@ -478,7 +475,6 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
 }
 
 const mapStateToProps = (state: RootState) => ({
-  agentSandboxEnabled: selectAgentSandboxEnabled(state),
   defaultNamespace: selectDefaultNamespace(state).name,
 });
 

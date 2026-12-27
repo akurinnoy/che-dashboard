@@ -27,12 +27,10 @@ import AgentImportFromGit from '@/components/AgentSpace/ImportFromGit';
 import AgentSamplesList from '@/components/AgentSpace/SamplesList';
 import Head from '@/components/Head';
 import { Spacer } from '@/components/Spacer';
+import { lazyInject } from '@/inversify.config';
 import { AGENT_SAMPLES, getOfferedHarnesses } from '@/services/agentSpace/catalog';
-import {
-  getAgentCreationErrorMessage,
-  getGitRepoErrorMessage,
-  isGitRepoValidationError,
-} from '@/services/agentSpace/errors';
+import { getAgentCreationErrorMessage, getGitRepoErrorMessage } from '@/services/agentSpace/errors';
+import { AppAlerts } from '@/services/alerts/appAlerts';
 import { createAgentSandbox, startAgentSandbox } from '@/services/backend-client/agentSandboxApi';
 import { getDataResolver } from '@/services/backend-client/dataResolverApi';
 import { buildAgentSpaceDetailsLocation } from '@/services/helpers/location';
@@ -55,7 +53,16 @@ type State = {
 };
 
 export class CreateAgentPage extends React.PureComponent<Props, State> {
+  @lazyInject(AppAlerts)
+  private readonly appAlerts: AppAlerts;
+
   private isUnmounted = false;
+  /**
+   * Synchronous re-entrancy guard: the child panels only disable their
+   * controls after a re-render, so a double click in the same tick would
+   * otherwise create two sandboxes.
+   */
+  private createInProgress = false;
 
   constructor(props: Props) {
     super(props);
@@ -76,7 +83,16 @@ export class CreateAgentPage extends React.PureComponent<Props, State> {
     this.setState({ selectedHarnessId: harnessId });
   }
 
+  private handleLocationChange(): void {
+    // The user is editing the URL — a stale repo error no longer applies.
+    this.setState({ gitRepoError: undefined });
+  }
+
   private async createAgent(location: string | undefined): Promise<void> {
+    if (this.createInProgress) {
+      return;
+    }
+
     const { defaultNamespace, navigate } = this.props;
 
     const harness = getOfferedHarnesses().find(h => h.id === this.state.selectedHarnessId);
@@ -90,6 +106,7 @@ export class CreateAgentPage extends React.PureComponent<Props, State> {
       return;
     }
 
+    this.createInProgress = true;
     this.setState({
       isCreating: true,
       creationError: undefined,
@@ -110,7 +127,9 @@ export class CreateAgentPage extends React.PureComponent<Props, State> {
 
       const created = await createAgentSandbox(
         defaultNamespace,
-        location !== undefined ? { harness: harness.id, location } : { harness: harness.id },
+        location !== undefined
+          ? { harness: harness.providerName, location }
+          : { harness: harness.providerName },
       );
 
       const agentName = created.metadata?.name;
@@ -123,7 +142,24 @@ export class CreateAgentPage extends React.PureComponent<Props, State> {
         return;
       }
 
-      await startAgentSandbox(defaultNamespace, agentName);
+      // From here the sandbox exists: even when starting fails, never fall
+      // back to a creation error — a retry would create a duplicate. The
+      // failure is surfaced as a warning toast while navigating to the
+      // details page, which tracks the startup progress.
+      let startError: unknown;
+      try {
+        await startAgentSandbox(defaultNamespace, agentName);
+      } catch (e) {
+        startError = e;
+      }
+
+      if (startError !== undefined) {
+        this.appAlerts.showAlert({
+          key: `agent-sandbox-start-error-${agentName}`,
+          title: getAgentCreationErrorMessage(startError),
+          variant: AlertVariant.warning,
+        });
+      }
 
       // Navigate right away — the agent details page tracks the startup progress
       // and never blocks on the image pull.
@@ -132,12 +168,9 @@ export class CreateAgentPage extends React.PureComponent<Props, State> {
       if (this.isUnmounted) {
         return;
       }
-      if (location !== undefined && isGitRepoValidationError(e)) {
-        this.setState({ gitRepoError: getGitRepoErrorMessage(e) });
-      } else {
-        this.setState({ creationError: getAgentCreationErrorMessage(e) });
-      }
+      this.setState({ creationError: getAgentCreationErrorMessage(e) });
     } finally {
+      this.createInProgress = false;
       if (!this.isUnmounted) {
         this.setState({ isCreating: false });
       }
@@ -170,6 +203,7 @@ export class CreateAgentPage extends React.PureComponent<Props, State> {
             isCreating={isCreating}
             errorMessage={gitRepoError}
             onCreate={location => this.createAgent(location)}
+            onLocationChange={() => this.handleLocationChange()}
           />
 
           <Spacer />
@@ -177,7 +211,7 @@ export class CreateAgentPage extends React.PureComponent<Props, State> {
           <AgentSamplesList
             samples={AGENT_SAMPLES}
             isCreating={isCreating}
-            onSampleClick={() => this.createAgent(undefined)}
+            onSampleClick={sample => this.createAgent(sample.location)}
           />
 
           {creationError !== undefined && (

@@ -325,6 +325,20 @@ describe('Agent Sandboxes Routes', () => {
   test.each([
     ['an empty repository URL', { repositoryUrl: '' }],
     ['a non-http repository URL', { repositoryUrl: 'javascript:alert(1)' }],
+    ['an http repository URL', { repositoryUrl: 'http://github.com/acme/demo.git' }],
+    [
+      'a repository URL with a username and password',
+      {
+        repositoryUrl: 'https://user:pass@github.com/acme/demo.git',
+      },
+    ],
+    [
+      'a repository URL with a username only',
+      {
+        repositoryUrl: 'https://user@github.com/acme/demo.git',
+      },
+    ],
+    ['a repository URL with an empty host', { repositoryUrl: 'https:///acme/demo.git' }],
     ['a revision with a leading hyphen', { repositoryUrl, revision: '-evil' }],
   ])(
     'returns a 400 for %s',

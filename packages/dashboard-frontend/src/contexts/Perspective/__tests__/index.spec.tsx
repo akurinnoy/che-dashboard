@@ -12,6 +12,7 @@
 
 import { fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
+import { MemoryRouter, useNavigate } from 'react-router-dom';
 
 import {
   PERSPECTIVE_LABELS,
@@ -31,33 +32,59 @@ const PerspectiveProbe = (): React.JSX.Element => (
   </PerspectiveContext.Consumer>
 );
 
+/** Navigates back in the router history, like the browser Back button. */
+const BackButton = (): React.JSX.Element => {
+  const navigate = useNavigate();
+  return <button onClick={() => navigate(-1)}>go back</button>;
+};
+
+function renderAtLocation(
+  initialEntries: string[],
+  children: React.ReactNode = <PerspectiveProbe />,
+): ReturnType<typeof render> {
+  return render(
+    <MemoryRouter initialEntries={initialEntries}>
+      <PerspectiveProvider>{children}</PerspectiveProvider>
+    </MemoryRouter>,
+  );
+}
+
 describe('Perspective context', () => {
-  it('defaults to the workspaces perspective', () => {
-    render(
-      <PerspectiveProvider>
-        <PerspectiveProbe />
-      </PerspectiveProvider>,
-    );
+  it('defaults to the workspaces perspective on a workspaces route', () => {
+    renderAtLocation(['/workspaces']);
 
     expect(screen.getByTestId('perspective')).toHaveTextContent('workspaces');
   });
 
-  it('honors the initialPerspective test hook', () => {
-    render(
-      <PerspectiveProvider initialPerspective="agentSpace">
-        <PerspectiveProbe />
-      </PerspectiveProvider>,
-    );
+  it('starts on the agents perspective for a fresh-session deep link to the create route', () => {
+    renderAtLocation(['/agents/create']);
 
     expect(screen.getByTestId('perspective')).toHaveTextContent('agentSpace');
   });
 
-  it('re-renders consumers when setPerspective is called', () => {
-    render(
-      <PerspectiveProvider>
+  it('starts on the agents perspective for a fresh-session deep link to a details route', () => {
+    renderAtLocation(['/agents/user-che/agent-sandbox-1']);
+
+    expect(screen.getByTestId('perspective')).toHaveTextContent('agentSpace');
+  });
+
+  it('restores the workspaces perspective when navigating back from an agent route', () => {
+    renderAtLocation(
+      ['/workspaces', '/agents/create'],
+      <React.Fragment>
         <PerspectiveProbe />
-      </PerspectiveProvider>,
+        <BackButton />
+      </React.Fragment>,
     );
+    expect(screen.getByTestId('perspective')).toHaveTextContent('agentSpace');
+
+    fireEvent.click(screen.getByText('go back'));
+
+    expect(screen.getByTestId('perspective')).toHaveTextContent('workspaces');
+  });
+
+  it('re-renders consumers when setPerspective is called', () => {
+    renderAtLocation(['/workspaces']);
 
     expect(screen.getByTestId('perspective')).toHaveTextContent('workspaces');
 
