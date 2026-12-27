@@ -13,7 +13,7 @@
 import { NavItem } from '@patternfly/react-core';
 import React from 'react';
 
-import { WorkspaceStatusIndicator } from '@/components/Workspace/Status/Indicator';
+import { WorkspaceStatusIndicator } from '@/components/Workspaces/Workspace/Status/Indicator';
 import { lazyInject } from '@/inversify.config';
 import { NavigationRecentItemObject } from '@/Layout/Navigation';
 import styles from '@/Layout/Navigation/index.module.css';

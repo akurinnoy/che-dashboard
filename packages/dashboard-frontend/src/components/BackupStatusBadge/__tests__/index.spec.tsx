@@ -17,10 +17,10 @@ import { render } from '@testing-library/react';
 import React from 'react';
 
 import { BackupStatusBadge, Props } from '@/components/BackupStatusBadge';
-import { enqueueAnnouncement } from '@/components/WorkspaceProgress/StepTitle/announceQueue';
+import { enqueueAnnouncement } from '@/components/Workspaces/Progress/StepTitle/announceQueue';
 import getComponentRenderer, { screen } from '@/services/__mocks__/getComponentRenderer';
 
-jest.mock('@/components/WorkspaceProgress/StepTitle/announceQueue', () => ({
+jest.mock('@/components/Workspaces/Progress/StepTitle/announceQueue', () => ({
   enqueueAnnouncement: jest.fn(),
 }));
 

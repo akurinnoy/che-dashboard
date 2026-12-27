@@ -22,8 +22,8 @@ import {
 } from '@patternfly/react-core';
 import React from 'react';
 
-import { WorkspaceStatusLabel } from '@/components/Workspace/Status/Label';
-import styles from '@/pages/WorkspaceDetails/Header/index.module.css';
+import { WorkspaceStatusLabel } from '@/components/Workspaces/Workspace/Status/Label';
+import styles from '@/pages/Workspaces/Details/Header/index.module.css';
 import {
   DeprecatedWorkspaceStatus,
   DevWorkspaceStatus,

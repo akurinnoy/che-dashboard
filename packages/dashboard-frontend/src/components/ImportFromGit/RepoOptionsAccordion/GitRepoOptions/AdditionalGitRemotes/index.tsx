@@ -23,7 +23,7 @@ import React from 'react';
 
 import AdditionalGitRemote from '@/components/ImportFromGit/RepoOptionsAccordion/GitRepoOptions/AdditionalGitRemotes/gitRemote';
 import styles from '@/components/ImportFromGit/RepoOptionsAccordion/GitRepoOptions/AdditionalGitRemotes/index.module.css';
-import { GitRemote } from '@/components/WorkspaceProgress/CreatingSteps/Apply/Devfile/getGitRemotes';
+import { GitRemote } from '@/components/Workspaces/Progress/CreatingSteps/Apply/Devfile/getGitRemotes';
 
 export type Props = {
   onChange: (remotes: GitRemote[] | undefined, isValid: boolean) => void;

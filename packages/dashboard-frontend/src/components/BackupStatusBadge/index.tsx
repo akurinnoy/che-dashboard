@@ -25,7 +25,7 @@ import React from 'react';
 
 import styles from '@/components/BackupStatusBadge/index.module.css';
 import { CheTooltip } from '@/components/CheTooltip';
-import { useAnnounceOnChange } from '@/components/WorkspaceProgress/StepTitle/useAnnounceOnChange';
+import { useAnnounceOnChange } from '@/components/Workspaces/Progress/StepTitle/useAnnounceOnChange';
 import { formatDate } from '@/services/helpers/dates';
 
 export type Props = {

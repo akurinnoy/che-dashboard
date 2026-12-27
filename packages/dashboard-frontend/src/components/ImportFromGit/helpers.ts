@@ -18,7 +18,7 @@ import {
   getGitRemotes,
   GitRemote,
   gitRemotesToParam,
-} from '@/components/WorkspaceProgress/CreatingSteps/Apply/Devfile/getGitRemotes';
+} from '@/components/Workspaces/Progress/CreatingSteps/Apply/Devfile/getGitRemotes';
 import { buildFactoryLoaderPath } from '@/preload/main';
 import { FactoryLocationAdapter } from '@/services/factory-location-adapter';
 import { REVISION_ATTR } from '@/services/helpers/factoryFlow/buildFactoryParams';

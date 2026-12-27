@@ -33,7 +33,7 @@ import {
 } from '@/components/ImportFromGit/helpers';
 import { AdvancedOptions } from '@/components/ImportFromGit/RepoOptionsAccordion/AdvancedOptions';
 import { GitRepoOptions } from '@/components/ImportFromGit/RepoOptionsAccordion/GitRepoOptions';
-import { GitRemote } from '@/components/WorkspaceProgress/CreatingSteps/Apply/Devfile/getGitRemotes';
+import { GitRemote } from '@/components/Workspaces/Progress/CreatingSteps/Apply/Devfile/getGitRemotes';
 import { fetchGitBranches } from '@/services/backend-client/gitBranchesApi';
 import { Debounce } from '@/services/helpers/debounce';
 import { RootState } from '@/store';

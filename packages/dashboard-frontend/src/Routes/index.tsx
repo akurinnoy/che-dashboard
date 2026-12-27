@@ -19,8 +19,8 @@ import AgentSpaceListContainer from '@/containers/AgentSpace/List';
 import GetStartedContainer from '@/containers/GetStarted';
 import RestoreFromBackupContainer from '@/containers/RestoreFromBackup';
 import UserPreferencesContainer from '@/containers/UserPreferences';
-import WorkspaceDetailsContainer from '@/containers/WorkspaceDetails';
-import WorkspacesListContainer from '@/containers/WorkspacesList';
+import WorkspaceDetailsContainer from '@/containers/Workspaces/Details';
+import WorkspacesListContainer from '@/containers/Workspaces/List';
 import AgentSpaceGate from '@/Routes/AgentSpaceGate';
 import { Redirects } from '@/Routes/Redirects';
 

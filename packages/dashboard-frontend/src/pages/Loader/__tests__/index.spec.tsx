@@ -26,9 +26,9 @@ import { MockStoreBuilder } from '@/store/__mocks__/mockStore';
 
 import { LoaderPage, Props } from '..';
 
-jest.mock('@/components/WorkspaceProgress');
-jest.mock('@/components/WorkspaceLogs');
-jest.mock('@/components/WorkspaceEvents');
+jest.mock('@/components/Workspaces/Progress');
+jest.mock('@/components/Workspaces/Logs');
+jest.mock('@/components/Workspaces/Events');
 
 const { renderComponent } = getComponentRenderer(getComponent);
 

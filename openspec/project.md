@@ -94,8 +94,9 @@ src/
 │   ├── Loader/
 │   ├── RestoreFromBackup/
 │   ├── UserPreferences/
-│   ├── WorkspaceDetails/
-│   └── WorkspacesList/
+│   └── Workspaces/
+│       ├── Details/
+│       └── List/
 ├── services/       # API clients, helpers, registry
 └── store/          # Redux Toolkit state management
 ```
