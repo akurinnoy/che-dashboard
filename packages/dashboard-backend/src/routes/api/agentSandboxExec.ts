@@ -324,7 +324,6 @@ export function createAgentSandboxExecHandler(
         deps.registry.open({
           userId: callerId,
           sessionId,
-          touch: () => deps.registry.touch(sessionId),
           close: denialCode => deny(denialCode, describeTeardown(denialCode)),
         });
       } catch (error) {

@@ -559,7 +559,6 @@ describe('Agent sandbox exec route handler', () => {
       harness.deps.registry.open({
         userId: CALLER_ID,
         sessionId: `filler-${index}`,
-        touch: jest.fn(),
         close: jest.fn(),
       });
     }

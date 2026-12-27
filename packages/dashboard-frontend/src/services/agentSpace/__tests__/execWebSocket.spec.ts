@@ -29,6 +29,7 @@ class MockWebSocket {
   onopen: (() => void) | null = null;
   onmessage: ((event: { data: string }) => void) | null = null;
   onclose: (() => void) | null = null;
+  onerror: (() => void) | null = null;
 
   constructor(url: string, protocols?: string[] | string) {
     this.url = url;
@@ -56,6 +57,10 @@ class MockWebSocket {
   simulateClose(): void {
     this.readyState = MockWebSocket.CLOSED;
     this.onclose?.();
+  }
+
+  simulateError(): void {
+    this.onerror?.();
   }
 }
 
@@ -119,6 +124,27 @@ describe('openExecConnection', () => {
       `ws://${window.location.host}/dashboard/api/agent-sandbox/exec` +
         `?namespace=user-che&sandboxName=sandbox%20one&command=shell`,
     );
+  });
+
+  it('should build a wss URL when the page is served over https', () => {
+    const originalLocation = window.location;
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      writable: true,
+      value: { protocol: 'https:', host: 'che.example' },
+    });
+    try {
+      expect(buildExecWebSocketUrl('user-che', 'sandbox-one', 'agent')).toBe(
+        'wss://che.example/dashboard/api/agent-sandbox/exec' +
+          '?namespace=user-che&sandboxName=sandbox-one&command=agent',
+      );
+    } finally {
+      Object.defineProperty(window, 'location', {
+        configurable: true,
+        writable: true,
+        value: originalLocation,
+      });
+    }
   });
 
   it('should invoke onOpen when the socket opens', () => {
@@ -248,6 +274,22 @@ describe('openExecConnection', () => {
     socket.simulateClose();
 
     expect(callbacks.onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('should dispatch a pre-open failure to onError and report it only once', () => {
+    const { socket } = openConnection();
+
+    socket.simulateError();
+    socket.simulateClose();
+
+    expect(callbacks.onError).toHaveBeenCalledTimes(1);
+    expect(callbacks.onError).toHaveBeenCalledWith(
+      'connection-failed',
+      'The exec connection could not be established.',
+    );
+    // The close that follows the error must not also surface: the
+    // failure is reported exactly once.
+    expect(callbacks.onClose).not.toHaveBeenCalled();
   });
 
   it('should close the underlying socket', () => {

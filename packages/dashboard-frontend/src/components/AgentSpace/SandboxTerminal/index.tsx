@@ -49,6 +49,7 @@ export type SandboxTerminalState =
   | 'stopped'
   | 'not-found'
   | 'session-limit'
+  | 'unauthenticated'
   | 'closed'
   | 'error';
 
@@ -117,7 +118,7 @@ export const DARK_TERMINAL_THEME: XtermTheme = {
  * exhaustive against the wire protocol so a new code cannot slip in silently.
  */
 const DENIAL_STATE: Record<ExecDenialCode, SandboxTerminalState> = {
-  unauthenticated: 'closed',
+  unauthenticated: 'unauthenticated',
   'origin-rejected': 'error',
   'subprotocol-rejected': 'error',
   'agent-sandbox-disabled': 'unavailable',
@@ -132,7 +133,7 @@ const DENIAL_STATE: Record<ExecDenialCode, SandboxTerminalState> = {
   'exec-webhook-unavailable': 'unavailable',
   'session-limit-reached': 'session-limit',
   'idle-timeout': 'closed',
-  'token-expired': 'closed',
+  'token-expired': 'unauthenticated',
   'sandbox-target-changed': 'closed',
   'internal-error': 'error',
 };
@@ -181,7 +182,11 @@ const STATE_NOTICES: Record<Exclude<SandboxTerminalState, 'ready'>, SandboxTermi
   'session-limit': {
     variant: AlertVariant.warning,
     title:
-      'The maximum number of terminal sessions for this sandbox is in use. Close an existing session and try again.',
+      'You have reached the maximum number of open terminal sessions. Close a terminal in another tab or window and try again.',
+  },
+  unauthenticated: {
+    variant: AlertVariant.warning,
+    title: 'Your session could not be authenticated. Reload the page and try again.',
   },
   closed: {
     variant: AlertVariant.info,

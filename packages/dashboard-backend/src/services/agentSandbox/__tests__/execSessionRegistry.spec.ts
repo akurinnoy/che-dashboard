@@ -27,7 +27,6 @@ function buildHandle(userId: string, sessionId: string): ExecSessionHandle {
   return {
     userId,
     sessionId,
-    touch: jest.fn<void, []>(),
     close: jest.fn<void, [string]>(),
   };
 }
@@ -201,22 +200,5 @@ describe('ExecSessionRegistry', () => {
 
     registry.close('session-1');
     expect(registry.countForUser(USER_ID)).toBe(1);
-  });
-
-  test('isIdle reports whether the idle window has elapsed since the last activity', () => {
-    const registry = new ExecSessionRegistry({ idleTimeoutMs: IDLE_TIMEOUT_MS });
-    const handle = buildHandle(USER_ID, 'session-1');
-
-    registry.open(handle);
-
-    expect(registry.isIdle('session-1', IDLE_TIMEOUT_MS - 1)).toBe(false);
-    expect(registry.isIdle('session-1', IDLE_TIMEOUT_MS)).toBe(true);
-
-    jest.setSystemTime(30 * 1000);
-    registry.touch('session-1');
-    expect(registry.isIdle('session-1', 30 * 1000 + IDLE_TIMEOUT_MS - 1)).toBe(false);
-    expect(registry.isIdle('session-1', 30 * 1000 + IDLE_TIMEOUT_MS)).toBe(true);
-
-    expect(registry.isIdle('unknown-session', Date.now())).toBe(false);
   });
 });

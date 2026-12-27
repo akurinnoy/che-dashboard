@@ -22,13 +22,12 @@ export const DEFAULT_IDLE_TIMEOUT_MS = 30 * 60 * 1000;
 
 /**
  * A live exec session tracked by the registry. The route layer owns the
- * handle: `touch` marks the session as active, `close` tears it down with
- * the denial code that explains why.
+ * handle: `close` tears the session down with the denial code that
+ * explains why.
  */
 export interface ExecSessionHandle {
   userId: string;
   sessionId: string;
-  touch(): void;
   close(denialCode: ExecDenialCode): void;
 }
 
@@ -126,19 +125,6 @@ export class ExecSessionRegistry {
       }
     });
     return count;
-  }
-
-  /**
-   * Whether the idle window has fully elapsed since the last activity of
-   * the session. Unknown sessions are never idle: a session that is not
-   * tracked has nothing to time out.
-   */
-  isIdle(sessionId: string, nowMs: number): boolean {
-    const entry = this.sessions.get(sessionId);
-    if (!entry) {
-      return false;
-    }
-    return nowMs - entry.lastActivityAt >= this.idleTimeoutMs;
   }
 
   /**

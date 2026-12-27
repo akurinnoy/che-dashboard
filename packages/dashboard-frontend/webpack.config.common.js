@@ -55,9 +55,11 @@ const config = {
       minChunks: 1,
       cacheGroups: {
         // keep the terminal packages out of the initial vendor bundle:
-        // they are loaded on demand from a single async chunk
+        // they are loaded on demand from a single async chunk. loadXterm
+        // (SandboxTerminal/loadXterm.ts) is the sole importer of the
+        // @xterm packages, so everything they pull in lands here.
         xterm: {
-          name: 'terminal',
+          name: 'xterm-async',
           test: /[\\/]node_modules[\\/]@xterm[\\/]/,
           chunks: 'async',
           priority: 10,
