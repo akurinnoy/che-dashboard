@@ -117,7 +117,7 @@ const AgentsTable: React.FunctionComponent<Props> = ({ devworkspaces, actions })
               </Td>
               <Td dataLabel="Status">
                 <Label {...getStatusLabelProps(status.status)}>{status.label}</Label>
-                {status.status === 'Failed' && status.reason ? (
+                {status.reason ? (
                   <div data-testid="agent-status-reason">{status.reason}</div>
                 ) : null}
               </Td>

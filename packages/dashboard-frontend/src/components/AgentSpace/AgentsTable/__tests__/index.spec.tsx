@@ -20,9 +20,10 @@ import getComponentRenderer, {
   within,
 } from '@/services/__mocks__/getComponentRenderer';
 import devfileApi from '@/services/devfileApi';
+import { getFormattedDate } from '@/services/helpers/dates';
 
 jest.mock('@/services/helpers/dates', () => ({
-  getFormattedDate: jest.fn(() => '3 minutes ago'),
+  getFormattedDate: jest.fn((timestamp: number) => new Date(timestamp).toISOString()),
 }));
 
 const { renderComponent } = getComponentRenderer(getComponent);
@@ -35,12 +36,16 @@ const mockOnOpen = jest.fn();
 let runningAgent: devfileApi.DevWorkspace;
 let stoppedAgent: devfileApi.DevWorkspace;
 let failedAgent: devfileApi.DevWorkspace;
+let startingAgent: devfileApi.DevWorkspace;
+let stoppedAfterFailureAgent: devfileApi.DevWorkspace;
 
 describe('AgentsTable', () => {
   beforeEach(() => {
     runningAgent = buildRunningAgent();
     stoppedAgent = buildStoppedAgent();
     failedAgent = buildFailedAgent();
+    startingAgent = buildStartingAgent();
+    stoppedAfterFailureAgent = buildStoppedAfterFailureAgent();
   });
 
   afterEach(() => {
@@ -58,27 +63,50 @@ describe('AgentsTable', () => {
   test('renders the agent name as the open affordance of every row', () => {
     renderComponent();
 
-    for (const agent of [runningAgent, stoppedAgent, failedAgent]) {
+    for (const agent of [
+      runningAgent,
+      stoppedAgent,
+      failedAgent,
+      startingAgent,
+      stoppedAfterFailureAgent,
+    ]) {
       const name = agent.metadata.name;
       const row = screen.getByRole('row', { name: new RegExp(name) });
       const nameLink = within(row).getByRole('button', { name });
       fireEvent.click(nameLink);
       expect(mockOnOpen).toHaveBeenCalledWith(agent);
     }
-    expect(mockOnOpen).toHaveBeenCalledTimes(3);
+    expect(mockOnOpen).toHaveBeenCalledTimes(5);
   });
 
   test('renders the status badge of every status', () => {
     renderComponent();
 
     expect(screen.getByText('Running').closest('.pf-m-success')).toBeInTheDocument();
+    expect(screen.getByText('Starting').closest('.pf-m-info')).toBeInTheDocument();
+    expect(screen.getByText('Failed').closest('.pf-m-danger')).toBeInTheDocument();
     // the grey label is the PatternFly default: it carries no modifier class
-    const stoppedBadge = screen.getByText('Stopped').closest('.pf-v6-c-label');
+    const stoppedBadge = within(screen.getByRole('row', { name: /agent-empty/ }))
+      .getByText('Stopped')
+      .closest('.pf-v6-c-label');
     expect(stoppedBadge).toBeInTheDocument();
     expect(stoppedBadge?.className).not.toMatch(/pf-m-(success|info|danger)/);
-    expect(screen.getByText('Failed').closest('.pf-m-danger')).toBeInTheDocument();
-    expect(screen.getByTestId('agent-status-reason')).toHaveTextContent(
+    const failedRow = screen.getByRole('row', { name: /agent-failed/ });
+    expect(within(failedRow).getByTestId('agent-status-reason')).toHaveTextContent(
       'The sandbox image could not be pulled',
+    );
+  });
+
+  test('renders the reason of a sandbox stopped after a failure', () => {
+    renderComponent();
+
+    const row = screen.getByRole('row', { name: /agent-stopped-after-failure/ });
+    // the badge stays the grey Stopped one: the stop must not look like a failure
+    const badge = within(row).getByText('Stopped').closest('.pf-v6-c-label');
+    expect(badge).toBeInTheDocument();
+    expect(badge?.className).not.toMatch(/pf-m-(success|info|danger)/);
+    expect(within(row).getByTestId('agent-status-reason')).toHaveTextContent(
+      'The build failed unexpectedly',
     );
   });
 
@@ -90,12 +118,20 @@ describe('AgentsTable', () => {
       within(runningRow).getByText('https://git.example.com/agent/repo.git'),
     ).toBeInTheDocument();
     expect(within(runningRow).getByText('OpenCode')).toBeInTheDocument();
-    expect(within(runningRow).getByText('3 minutes ago')).toBeInTheDocument();
+    expect(within(runningRow).getByText('2026-12-27T10:00:00.000Z')).toBeInTheDocument();
+    expect(getFormattedDate).toHaveBeenCalledWith(new Date('2026-12-27T10:00:00.000Z').getTime());
 
     // an empty /sandbox agent carries no repository, provider, or creation
     // timestamp
     const stoppedRow = screen.getByRole('row', { name: /agent-empty/ });
     expect(within(stoppedRow).getAllByText('—')).toHaveLength(3);
+
+    // an unparsable creation timestamp falls back to the empty value instead
+    // of reaching the formatter: only the two parsable timestamps reach it
+    const startingRow = screen.getByRole('row', { name: /agent-starting/ });
+    expect(within(startingRow).getByText('—')).toBeInTheDocument();
+    expect(getFormattedDate).toHaveBeenCalledTimes(2);
+    expect(getFormattedDate).not.toHaveBeenCalledWith(NaN);
   });
 
   test('renders exactly the Start, Stop, Delete kebab actions per row', () => {
@@ -138,7 +174,13 @@ describe('AgentsTable', () => {
 function getComponent(): React.ReactElement {
   return (
     <AgentsTable
-      devworkspaces={[runningAgent, stoppedAgent, failedAgent]}
+      devworkspaces={[
+        runningAgent,
+        stoppedAgent,
+        failedAgent,
+        startingAgent,
+        stoppedAfterFailureAgent,
+      ]}
       actions={buildActions()}
     />
   );
@@ -221,6 +263,64 @@ function buildFailedAgent(): devfileApi.DevWorkspace {
           status: 'True',
           reason: 'UnknownReason',
           message: 'The sandbox image could not be pulled',
+        },
+      ],
+    },
+  } as devfileApi.DevWorkspace;
+}
+
+function buildStartingAgent(): devfileApi.DevWorkspace {
+  return {
+    apiVersion: 'workspace.devfile.io/v1alpha2',
+    kind: 'DevWorkspace',
+    metadata: {
+      name: 'agent-starting',
+      namespace: 'user-che',
+      uid: 'uid-agent-starting',
+      creationTimestamp: new Date('not-a-timestamp'),
+    },
+    spec: {
+      started: true,
+      template: {
+        attributes: {
+          [AGENT_SANDBOX_PROVIDER_ATTRIBUTE]: 'OpenCode',
+        },
+        components: [],
+        projects: [
+          {
+            name: 'repo',
+            git: { remotes: { origin: 'https://git.example.com/agent/repo.git' } },
+          },
+        ],
+      },
+    },
+    status: { phase: 'Starting', devworkspaceId: 'devworkspace-id-agent-starting' },
+  } as devfileApi.DevWorkspace;
+}
+
+function buildStoppedAfterFailureAgent(): devfileApi.DevWorkspace {
+  return {
+    apiVersion: 'workspace.devfile.io/v1alpha2',
+    kind: 'DevWorkspace',
+    metadata: {
+      name: 'agent-stopped-after-failure',
+      namespace: 'user-che',
+      uid: 'uid-agent-stopped-after-failure',
+      creationTimestamp: new Date('2026-12-26T09:30:00.000Z'),
+    },
+    spec: {
+      started: false,
+      template: { components: [] },
+    },
+    status: {
+      phase: 'Stopped',
+      devworkspaceId: 'devworkspace-id-agent-stopped-after-failure',
+      conditions: [
+        {
+          type: 'FailedStart',
+          status: 'True',
+          reason: 'UnknownReason',
+          message: 'The build failed unexpectedly',
         },
       ],
     },
