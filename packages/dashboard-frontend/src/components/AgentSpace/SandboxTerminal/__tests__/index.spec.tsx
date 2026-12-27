@@ -285,6 +285,12 @@ describe('SandboxTerminal', () => {
     ['token-expired', 'has ended'],
     ['idle-timeout', 'has ended'],
     ['sandbox-target-changed', 'has ended'],
+    ['origin-rejected', 'failed unexpectedly'],
+    ['subprotocol-rejected', 'failed unexpectedly'],
+    ['invalid-request', 'failed unexpectedly'],
+    ['client-target-refused', 'failed unexpectedly'],
+    ['supervisor-target-refused', 'failed unexpectedly'],
+    ['label-mismatch-refused', 'failed unexpectedly'],
     ['internal-error', 'failed unexpectedly'],
   ])('renders a distinct state for the %s denial', (code: ExecDenialCode, expected: string) => {
     const { unmount } = renderTerminal();
@@ -356,6 +362,30 @@ describe('SandboxTerminal', () => {
     expect(currentTerminal()).not.toBe(firstTerminal);
     expect(currentConnection()).not.toBe(firstConnection);
     expect(screen.queryByTestId('sandbox-terminal-state')).not.toBeInTheDocument();
+  });
+
+  test('ignores output frames from the superseded connection after reconnecting', async () => {
+    renderTerminal();
+    await openSession();
+
+    const firstCallbacks = currentCallbacks();
+    const firstTerminal = currentTerminal();
+
+    act(() => {
+      firstCallbacks.onExit(0);
+    });
+
+    fireEvent.click(screen.getByTestId('sandbox-terminal-reconnect'));
+    await openSession();
+
+    const secondTerminal = currentTerminal();
+    expect(secondTerminal).not.toBe(firstTerminal);
+
+    await act(async () => {
+      firstCallbacks.onOutput('stale frame from the first connection');
+    });
+
+    expect(secondTerminal.write).not.toHaveBeenCalledWith('stale frame from the first connection');
   });
 
   test('reconnects from the error state without a mounted terminal', async () => {

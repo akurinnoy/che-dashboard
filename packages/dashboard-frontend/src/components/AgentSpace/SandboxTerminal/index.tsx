@@ -263,6 +263,11 @@ const SandboxTerminal: React.FunctionComponent<SandboxTerminalProps> = ({
         }
       },
       onOutput: (data: string) => {
+        // Frames already in flight from a superseded connection must not
+        // leak into the fresh terminal or its pending-output buffer.
+        if (!active) {
+          return;
+        }
         const terminal = terminalRef.current;
         if (terminal) {
           terminal.write(data);
