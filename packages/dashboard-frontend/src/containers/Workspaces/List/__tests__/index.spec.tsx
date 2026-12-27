@@ -20,7 +20,7 @@ import { Provider } from 'react-redux';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { Store } from 'redux';
 
-import WorkspacesList from '@/containers/WorkspacesList';
+import WorkspacesList from '@/containers/Workspaces/List';
 import getComponentRenderer from '@/services/__mocks__/getComponentRenderer';
 import * as BackupApi from '@/services/backend-client/backupApi';
 import { Workspace } from '@/services/workspace-adapter';

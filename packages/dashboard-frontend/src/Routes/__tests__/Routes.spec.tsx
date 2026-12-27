@@ -32,12 +32,12 @@ jest.mock('@/pages/GetStarted', () => {
     return <span>Create Workspace</span>;
   };
 });
-jest.mock('@/containers/WorkspacesList', () => {
+jest.mock('@/containers/Workspaces/List', () => {
   return function WorkspacesList() {
     return <span>Workspaces List</span>;
   };
 });
-jest.mock('@/containers/WorkspaceDetails', () => {
+jest.mock('@/containers/Workspaces/Details', () => {
   return function WorkspaceDetails() {
     return <span>Workspace Details</span>;
   };
