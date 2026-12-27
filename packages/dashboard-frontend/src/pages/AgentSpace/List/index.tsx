@@ -28,7 +28,6 @@ import AgentActionModals from '@/components/AgentSpace/AgentActionModals';
 import AgentsTable, { AgentsTableRowActions } from '@/components/AgentSpace/AgentsTable';
 import DeleteAgentModal from '@/components/AgentSpace/DeleteAgentModal';
 import Head from '@/components/Head';
-import { ROUTE } from '@/Routes';
 import {
   AgentSandboxesWatchHandle,
   subscribeAgentSandboxesWatch,
@@ -46,13 +45,11 @@ import {
   buildAgentSpaceDetailsLocation,
 } from '@/services/helpers/location';
 import { RootState } from '@/store';
-import { selectAgentSandboxEnabled } from '@/store/ClusterConfig/selectors';
 import { selectDefaultNamespace } from '@/store/InfrastructureNamespaces/selectors';
 
 const NO_DEFAULT_NAMESPACE_ERROR = 'No default namespace is available.';
 
 type MappedProps = {
-  agentSandboxEnabled: boolean;
   defaultNamespace: string | undefined;
 };
 
@@ -75,6 +72,10 @@ type State = {
   openingAgentName: string | undefined;
 };
 
+/**
+ * The flag-off gate lives on the route (AgentSpaceGate), which unmounts this
+ * page when the feature is turned off — including on mid-session flips.
+ */
 export class AgentSpaceList extends React.PureComponent<Props, State> {
   state: State = {
     agents: [],
@@ -114,11 +115,6 @@ export class AgentSpaceList extends React.PureComponent<Props, State> {
   };
 
   public componentDidMount(): void {
-    if (!this.props.agentSandboxEnabled) {
-      this.props.navigate(ROUTE.HOME);
-      return;
-    }
-
     const { defaultNamespace } = this.props;
     if (!defaultNamespace) {
       return;
@@ -451,7 +447,6 @@ export class AgentSpaceList extends React.PureComponent<Props, State> {
 }
 
 const mapStateToProps = (state: RootState): MappedProps => ({
-  agentSandboxEnabled: selectAgentSandboxEnabled(state),
   defaultNamespace: selectDefaultNamespace(state).name,
 });
 

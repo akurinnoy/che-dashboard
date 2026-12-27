@@ -69,15 +69,6 @@ describe('AgentSpaceList', () => {
     jest.mocked(deleteAgentSandbox).mockReset();
   });
 
-  it('should navigate home and neither watch nor fetch when the feature flag is off', () => {
-    renderComponent(false, navigateMock);
-
-    expect(navigateMock).toHaveBeenCalledWith(ROUTE.HOME);
-    expect(listAgentSandboxes).not.toHaveBeenCalled();
-    expect(subscribeAgentSandboxesWatch).not.toHaveBeenCalled();
-    expect(unsubscribeMock).not.toHaveBeenCalled();
-  });
-
   it('should stay on the loading state without fetching or watching while no default namespace is present', () => {
     renderComponent(true, navigateMock, []);
 
@@ -89,7 +80,7 @@ describe('AgentSpaceList', () => {
     expect(navigateMock).not.toHaveBeenCalled();
   });
 
-  it('should fetch and watch the agent sandboxes when the feature flag is on', () => {
+  it('should fetch and watch the agent sandboxes', () => {
     renderComponent(true);
 
     expect(subscribeAgentSandboxesWatch).toHaveBeenCalledTimes(1);
