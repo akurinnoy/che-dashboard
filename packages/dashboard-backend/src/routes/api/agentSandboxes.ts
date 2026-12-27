@@ -11,6 +11,7 @@
  */
 
 import {
+  AGENT_SANDBOX_SKIP_CLEANUP_ANNOTATION,
   AGENT_SANDBOX_WORKLOAD_KIND,
   AgentSandboxCreateRequest,
   AgentSandboxErrorCode,
@@ -21,6 +22,7 @@ import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { baseApiPath } from '@/constants/config';
 import {
   agentSandboxCreateSchema,
+  agentSandboxDeleteQuerySchema,
   namespacedSandboxSchema,
   namespacedSchema,
 } from '@/constants/schemas';
@@ -56,6 +58,10 @@ const PROVIDER_NAME_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}$/;
 // Kubernetes API requires of metadata.name.
 const SANDBOX_NAME_PATTERN = /^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/;
 const SANDBOX_NAME_MAX_LENGTH = 63;
+
+interface IAgentSandboxDeleteQuery {
+  skipCleanup?: string;
+}
 
 /**
  * Validates a requested sandbox name, whether it comes from the create
@@ -316,6 +322,7 @@ export function registerAgentSandboxesRoutes(instance: FastifyInstance) {
       getSchema({
         tags,
         params: namespacedSandboxSchema,
+        querystring: agentSandboxDeleteQuerySchema,
         response: {
           204: {
             description: 'The agent sandbox DevWorkspace is successfully marked for deletion',
@@ -325,11 +332,31 @@ export function registerAgentSandboxesRoutes(instance: FastifyInstance) {
       }),
       async function (request: FastifyRequest, reply: FastifyReply) {
         const { namespace, sandboxName } = request.params as restParams.INamespacedSandboxParams;
+        const { skipCleanup } = request.query as IAgentSandboxDeleteQuery;
         try {
           assertValidSandboxName(sandboxName);
           const { devworkspaceApi } = getDevWorkspaceClient(getToken(request));
           const devWorkspace = await devworkspaceApi.getByName(namespace, sandboxName);
           assertAgentSandboxDevWorkspaceIsSandbox(devWorkspace, sandboxName);
+          if (skipCleanup === 'true') {
+            // The dashboard only sets the annotation here; honoring it and
+            // skipping the gateway cleanup when the sandbox is deleted is the
+            // sandbox controller's job, outside the dashboard. The route never
+            // sets it silently — it is only ever set when the client
+            // explicitly passes the query param. A JSON-Patch `add` on an
+            // existing member replaces it, so this works whether or not the
+            // DevWorkspace already carries annotations.
+            await devworkspaceApi.patch(namespace, sandboxName, [
+              {
+                op: 'add',
+                path: '/metadata/annotations',
+                value: {
+                  ...(devWorkspace.metadata?.annotations ?? {}),
+                  [AGENT_SANDBOX_SKIP_CLEANUP_ANNOTATION]: 'true',
+                },
+              },
+            ]);
+          }
           // The DevWorkspace is deleted and the operator's finalizer performs
           // the cleanup — the dashboard deletes nothing else.
           await devworkspaceApi.delete(namespace, sandboxName);

@@ -13,6 +13,7 @@
 import { V1alpha2DevWorkspace } from '@devfile/api';
 import {
   AGENT_SANDBOX_PROVIDER_ATTRIBUTE,
+  AGENT_SANDBOX_SKIP_CLEANUP_ANNOTATION,
   AGENT_SANDBOX_WORKLOAD_KIND,
   AGENT_SANDBOX_WORKLOAD_KIND_ATTRIBUTE,
   AgentSandboxStatus,
@@ -728,6 +729,60 @@ describe('Agent Sandboxes Routes', () => {
       expect(res.body).toEqual('');
       expect(deleteSandbox).toHaveBeenCalledTimes(1);
       expect(deleteSandbox).toHaveBeenCalledWith(namespace, 'sandbox-1');
+    });
+
+    test('delete without skipCleanup does not patch the DevWorkspace', async () => {
+      getByName.mockResolvedValueOnce(patchSandbox);
+      const res = await app
+        .inject()
+        .delete(`${baseApiPath}/namespace/${namespace}/agent-sandboxes/sandbox-1`);
+
+      expect(res.statusCode).toEqual(204);
+      expect(patch).not.toHaveBeenCalled();
+      expect(deleteSandbox).toHaveBeenCalledTimes(1);
+      expect(deleteSandbox).toHaveBeenCalledWith(namespace, 'sandbox-1');
+    });
+
+    test('delete with skipCleanup=true patches the annotation first, then deletes', async () => {
+      const sandboxWithAnnotations = {
+        ...patchSandbox,
+        metadata: {
+          ...patchSandbox.metadata,
+          annotations: { 'existing.annotation': 'value' },
+        },
+      } as unknown as V1alpha2DevWorkspace;
+      getByName.mockResolvedValueOnce(sandboxWithAnnotations);
+      const res = await app
+        .inject()
+        .delete(`${baseApiPath}/namespace/${namespace}/agent-sandboxes/sandbox-1?skipCleanup=true`);
+
+      expect(res.statusCode).toEqual(204);
+      expect(patch).toHaveBeenCalledTimes(1);
+      expect(patch).toHaveBeenCalledWith(namespace, 'sandbox-1', [
+        {
+          op: 'add',
+          path: '/metadata/annotations',
+          value: {
+            'existing.annotation': 'value',
+            [AGENT_SANDBOX_SKIP_CLEANUP_ANNOTATION]: 'true',
+          },
+        },
+      ]);
+      expect(deleteSandbox).toHaveBeenCalledTimes(1);
+      expect(deleteSandbox).toHaveBeenCalledWith(namespace, 'sandbox-1');
+    });
+
+    test('delete returns a 400 for a skipCleanup value other than the literal "true"', async () => {
+      const res = await app
+        .inject()
+        .delete(
+          `${baseApiPath}/namespace/${namespace}/agent-sandboxes/sandbox-1?skipCleanup=bananas`,
+        );
+
+      expect(res.statusCode).toEqual(400);
+      expect(getByName).not.toHaveBeenCalled();
+      expect(patch).not.toHaveBeenCalled();
+      expect(deleteSandbox).not.toHaveBeenCalled();
     });
 
     test.each(lifecycleRequests)(
