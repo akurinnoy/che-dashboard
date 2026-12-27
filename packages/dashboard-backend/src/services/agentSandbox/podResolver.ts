@@ -80,9 +80,11 @@ export class AgentSandboxPodAnnotationInvalidError extends Error {
  * through the generic devworkspace routes, so this helper only validates
  * its shape: a value that is not a DNS-1123 subdomain is rejected with
  * {@link AgentSandboxPodAnnotationInvalidError} instead of being returned
- * as a pod name. The relay must still verify pod ownership independently —
- * for example via the pod's ownerReferences against the sandbox's
- * DevWorkspace — before using the resolved name as an exec target.
+ * as a pod name. The exec relay verifies pod ownership before using the
+ * resolved name as an exec target, through the labels the DevWorkspace
+ * operator stamps on sandbox pods: a pod that does not carry the
+ * `controller.devfile.io/devworkspace_id` label matching the sandbox's
+ * DevWorkspace uid is refused.
  *
  * The helper is stateless: callers re-resolve the pod name on every use
  * instead of caching it, so a restarted sandbox is picked up immediately.

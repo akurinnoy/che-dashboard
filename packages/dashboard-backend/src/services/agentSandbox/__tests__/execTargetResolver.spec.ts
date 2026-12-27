@@ -47,6 +47,7 @@ class ReaderError extends Error {
 function buildDevWorkspace(overrides?: {
   annotations?: { [key: string]: string };
   workloadKind?: string;
+  uid?: string;
 }): V1alpha2DevWorkspace {
   return {
     apiVersion: 'workspace.devfile.io/v1alpha2',
@@ -54,7 +55,7 @@ function buildDevWorkspace(overrides?: {
     metadata: {
       name: SANDBOX_NAME,
       namespace: NAMESPACE,
-      uid: DEVWORKSPACE_UID,
+      uid: overrides && 'uid' in overrides ? overrides.uid : DEVWORKSPACE_UID,
       annotations: overrides?.annotations ?? { [AGENT_SANDBOX_POD_ANNOTATION]: POD_NAME },
     },
     spec: {
@@ -75,7 +76,18 @@ function buildPod(options?: {
   containers?: { name: string }[];
 }): V1Pod {
   return {
-    metadata: { name: POD_NAME, labels: options?.labels },
+    metadata: {
+      name: POD_NAME,
+      // The labels the DevWorkspace operator stamps on the pod; the
+      // resolver's fail-closed cross-check requires the matching pair.
+      labels:
+        options && 'labels' in options
+          ? options.labels
+          : {
+              [DEVWORKSPACE_ID_LABEL]: DEVWORKSPACE_UID,
+              [CREATOR_LABEL]: CALLER_ID,
+            },
+    },
     spec: { containers: options?.containers ?? [{ name: 'main' }] },
   };
 }
@@ -247,8 +259,33 @@ describe('resolveAgentSandboxExecTarget', () => {
     expect(denial.code).toBe(EXEC_DENIAL.LABEL_MISMATCH_REFUSED);
   });
 
-  test('resolves without label cross-checks when the pod carries no labels', async () => {
+  test('refuses with label-mismatch-refused when the pod carries no labels at all', async () => {
     setupHappyPath(buildPod({ labels: undefined }));
+
+    const denial = await captureDenial(resolveAgentSandboxExecTarget(request, buildReader()));
+
+    expect(denial.code).toBe(EXEC_DENIAL.LABEL_MISMATCH_REFUSED);
+  });
+
+  test('refuses with label-mismatch-refused when the pod labels omit the devworkspace_id label', async () => {
+    setupHappyPath(buildPod({ labels: { [CREATOR_LABEL]: CALLER_ID, 'other-label': 'value' } }));
+
+    const denial = await captureDenial(resolveAgentSandboxExecTarget(request, buildReader()));
+
+    expect(denial.code).toBe(EXEC_DENIAL.LABEL_MISMATCH_REFUSED);
+  });
+
+  test('refuses with label-mismatch-refused when the DevWorkspace carries no uid', async () => {
+    getDevWorkspace.mockResolvedValue(buildDevWorkspace({ uid: undefined }));
+    getPod.mockResolvedValue(buildPod({ labels: { [DEVWORKSPACE_ID_LABEL]: DEVWORKSPACE_UID } }));
+
+    const denial = await captureDenial(resolveAgentSandboxExecTarget(request, buildReader()));
+
+    expect(denial.code).toBe(EXEC_DENIAL.LABEL_MISMATCH_REFUSED);
+  });
+
+  test('resolves when the creator label is absent but the devworkspace_id label matches', async () => {
+    setupHappyPath(buildPod({ labels: { [DEVWORKSPACE_ID_LABEL]: DEVWORKSPACE_UID } }));
 
     await expect(resolveAgentSandboxExecTarget(request, buildReader())).resolves.toMatchObject({
       podName: POD_NAME,

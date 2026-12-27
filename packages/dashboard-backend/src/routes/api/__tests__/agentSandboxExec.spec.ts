@@ -99,7 +99,15 @@ function buildDevWorkspace(overrides?: {
 
 function buildPod(podName: string = POD_NAME): V1Pod {
   return {
-    metadata: { name: podName },
+    metadata: {
+      name: podName,
+      // The labels the DevWorkspace operator stamps on the pod; the
+      // resolver's fail-closed cross-check requires the matching pair.
+      labels: {
+        'controller.devfile.io/devworkspace_id': DEVWORKSPACE_UID,
+        'controller.devfile.io/creator': CALLER_ID,
+      },
+    },
     spec: { containers: [{ name: 'main' }] },
   };
 }
