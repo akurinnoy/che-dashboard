@@ -40,6 +40,7 @@ import {
   getStatusLabelProps,
 } from '@/components/AgentSpace/AgentsTable';
 import DeleteAgentModal from '@/components/AgentSpace/DeleteAgentModal';
+import SandboxTerminal from '@/components/AgentSpace/SandboxTerminal';
 import Head from '@/components/Head';
 import {
   AgentSandboxWatchHandle,
@@ -419,9 +420,41 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
           />
         );
       case 'agent':
-        return <p data-testid="agent-tab-placeholder">Available in a future update.</p>;
+        /*
+         * Both interactive tabs run through the same exec relay and the same
+         * terminal component; only the command differs. The Agent tab runs the
+         * harness TUI, the Terminal tab a plain /bin/sh.
+         *
+         * Known-open decisions for this wiring:
+         * - The PTY is ephemeral per connection: a reconnect starts a fresh
+         *   PTY and the scrollback of the previous session is not persisted,
+         *   because keeping the process alive between connections would
+         *   require a session broker that does not exist yet.
+         * - Session persistence and a tmux-based attach are deferred until
+         *   that need is confirmed against real usage.
+         * - Any attach mechanism built into the sandbox image is owned
+         *   outside the dashboard, which only speaks the exec relay protocol.
+         * - Concurrent-session semantics (a pause-agent affordance and a
+         *   read-only mode for a second viewer) are a tracked follow-up; for
+         *   now each connection gets its own independent session.
+         * - The security review of the authentication and authorization
+         *   path behind the relay is pending and is a known-open item.
+         */
+        return (
+          <SandboxTerminal
+            namespace={this.props.namespace}
+            agentName={this.props.agentName}
+            command="agent"
+          />
+        );
       case 'terminal':
-        return <p data-testid="terminal-tab-placeholder">Available in a future update.</p>;
+        return (
+          <SandboxTerminal
+            namespace={this.props.namespace}
+            agentName={this.props.agentName}
+            command="shell"
+          />
+        );
       default: {
         const exhaustiveCheck: never = tab;
         return exhaustiveCheck;

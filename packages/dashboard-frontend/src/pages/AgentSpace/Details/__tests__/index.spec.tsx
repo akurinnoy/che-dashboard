@@ -54,6 +54,13 @@ jest.mock('@/services/agentSpace/agentSandboxWatch', () => ({
   subscribeAgentSandboxWatch: jest.fn(() => ({ unsubscribe: unsubscribeMock })),
 }));
 
+jest.mock('@/components/AgentSpace/SandboxTerminal', () => ({
+  __esModule: true,
+  default: (props: { command: string }) => (
+    <div data-testid="sandbox-terminal-stub" data-command={props.command} />
+  ),
+}));
+
 describe('AgentSpaceDetails', () => {
   const namespace = 'user-che';
   const agentName = 'agent-sandbox';
@@ -188,15 +195,24 @@ describe('AgentSpaceDetails', () => {
 
     fireEvent.click(screen.getByRole('tab', { name: 'Agent' }));
     expect(navigateMock).toHaveBeenCalledWith(`/agents/${namespace}/${agentName}/agent`);
-    expect(screen.getByTestId('agent-tab-placeholder')).toHaveTextContent(
-      'Available in a future update.',
+    const agentPanel = screen.getByRole('tabpanel', { name: 'Agent' });
+    expect(agentPanel).toBeVisible();
+    expect(within(agentPanel).getByTestId('sandbox-terminal-stub')).toHaveAttribute(
+      'data-command',
+      'agent',
     );
 
     fireEvent.click(screen.getByRole('tab', { name: 'Terminal' }));
     expect(navigateMock).toHaveBeenCalledWith(`/agents/${namespace}/${agentName}/terminal`);
-    expect(screen.getByTestId('terminal-tab-placeholder')).toHaveTextContent(
-      'Available in a future update.',
+    const terminalPanel = screen.getByRole('tabpanel', { name: 'Terminal' });
+    expect(terminalPanel).toBeVisible();
+    expect(within(terminalPanel).getByTestId('sandbox-terminal-stub')).toHaveAttribute(
+      'data-command',
+      'shell',
     );
+
+    expect(screen.queryByTestId('agent-tab-placeholder')).toBeNull();
+    expect(screen.queryByTestId('terminal-tab-placeholder')).toBeNull();
 
     expect(getAgentSandbox).toHaveBeenCalledTimes(1);
     // once before the sandbox is loaded, and once more when the devworkspace uid is known
@@ -212,7 +228,12 @@ describe('AgentSpaceDetails', () => {
         'true',
       ),
     );
-    expect(screen.getByTestId('terminal-tab-placeholder')).toBeInTheDocument();
+    const terminalPanel = screen.getByRole('tabpanel', { name: 'Terminal' });
+    expect(terminalPanel).toBeVisible();
+    expect(within(terminalPanel).getByTestId('sandbox-terminal-stub')).toHaveAttribute(
+      'data-command',
+      'shell',
+    );
   });
 
   it('should fall back to the Overview tab for an unknown route tab id', async () => {
