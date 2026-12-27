@@ -68,8 +68,11 @@ Key components:
 - DevWorkspace-to-sandbox status mapping, with `GatewayUnreachable` and `ProgressTimeout` failure reasons surfaced to the UI
 - Terminal-relay pod ownership helper: resolves the sandbox pod name from the annotation published by the DevWorkspace operator, re-resolved per use; the annotation is writable by users holding DevWorkspace update rights, so the resolver validates its shape and the relay must verify pod ownership independently
 - The routes require an operator build that accepts the `openshell` workload kind; the feature is not backward-compatible with older operators once the flag is on
-- The frontend is gated by the same `spec.agentSandbox.enabled` flag via the cluster-config selector: when the flag is on, a perspective switcher in the masthead (Workspaces / Agents, PatternFly menu components) switches the sidebar between the workspaces navigation and the Agents navigation
-- The Create Agent page offers a data-driven harness dropdown (only harnesses with a published provider, OpenCode currently), an Import from Git panel restricted to public HTTPS repositories validated through the SSRF-protected data resolver (with explicit messages for unreachable or private/internal hosts), and a Universal Developer Agent sample tile that creates a sandbox with an empty `/sandbox` and no repository; submission posts through the backend contract and navigates to a minimal agent details page showing the live sandbox status
+- The frontend is gated by the same `spec.agentSandbox.enabled` flag via the cluster-config selector: when the flag is on, a perspective switcher in the masthead (Workspaces / Agents, PatternFly menu components) switches the sidebar between the workspaces navigation and the Agents navigation (an Agents list entry at `/agents` and a Create Agent entry at `/agents/create`)
+- The Create Agent page offers a data-driven harness dropdown (only harnesses with a published provider, OpenCode currently), an Import from Git panel restricted to public HTTPS repositories validated through the SSRF-protected data resolver (with explicit messages for unreachable or private/internal hosts), and a Universal Developer Agent sample tile that creates a sandbox with an empty `/sandbox` and no repository; submission posts through the backend contract and navigates to the agent details page
+- The Agents list page shows every OpenShell agent in the user's namespace with live status badges (Starting/Running/Stopped/Failed) — a failure renders its reason (an unreachable gateway, or an unclassified failure such as an incompatible supervisor/runtime pair), never a generic error — plus repository, harness and age columns; the row's name link is the single open affordance: clicking it starts a stopped agent first (with a visible waiting state) and then navigates to the details page; kebab Start/Stop/Delete actions open confirmation dialogs — deleting a running agent states plainly that it will be stopped and deleted, and the delete dialog offers an explicit, off-by-default skip-cleanup checkbox; live status arrives over the existing DEV_WORKSPACE websocket channel, with both the list and details watches filtering on the workload-kind attribute and routing DELETED events (the list removes the row, the details page shows a terminal "no longer exists" state)
+- The agent details page is a shell at `/agents/:namespace/:agentName` with Overview (repository, harness, sandbox name, image digest, read-only admin-owned policy, creation time), Events (DevWorkspace events), and Agent and Terminal (placeholder) tabs, the active tab routed at `/agents/:namespace/:agentName/:tabId`
+- Known limitation: the DEV_WORKSPACE websocket subscription is bootstrap-scoped to the user's default namespace — agent pages in other namespaces show a staleness indication and receive no live events
 - When the flag is off there is no switcher, no agents navigation, the agent routes redirect home, and no agent-related DevWorkspace watch activity happens
 - Terminal relay and provider credentials are out of scope
 
@@ -84,7 +87,8 @@ src/
 ├── pages/          # Page-level components
 │   ├── AgentSpace/
 │   │   ├── Create/
-│   │   └── Details/
+│   │   ├── Details/
+│   │   └── List/
 │   ├── GetStarted/
 │   ├── Loader/
 │   ├── RestoreFromBackup/
@@ -164,7 +168,7 @@ src/
 - `GET /dashboard/api/namespace/:namespace/agent-sandboxes/:sandboxName` — `AgentSandbox`
 - `POST /dashboard/api/namespace/:namespace/agent-sandboxes/:sandboxName/start` — fetches and verifies the target is an agent sandbox, then patches `spec.started` to `true`; refused with 400 `AgentSandboxDisabled` while `spec.agentSandbox.enabled` is off; `AgentSandbox`
 - `POST /dashboard/api/namespace/:namespace/agent-sandboxes/:sandboxName/stop` — patches `spec.started` to `false` only (the DevWorkspace and its sandbox gateway route are kept; cleanup is the operator's); `AgentSandbox`
-- `DELETE /dashboard/api/namespace/:namespace/agent-sandboxes/:sandboxName` — 204; the operator's finalizer performs the cleanup
+- `DELETE /dashboard/api/namespace/:namespace/agent-sandboxes/:sandboxName` — 204; the operator's finalizer performs the cleanup; an optional `?skipCleanup=true` query param (schema-validated to the literal string 'true' — anything else is a 400 validation failure) patches the `controller.devfile.io/openshell-skip-cleanup: "true"` annotation onto the DevWorkspace before the delete; the dashboard only sets the annotation and never implicitly — honoring it and skipping the gateway cleanup is the sandbox controller's job
 
 The by-name routes validate `sandboxName` as a DNS-1123 label (max 63 characters) before any cluster access, and verify the fetched DevWorkspace's workload-kind attribute before reading or mutating it: a DevWorkspace that is not an agent sandbox yields a typed 404, so a regular IDE workspace under the same name cannot be read, patched or deleted through the agent sandbox routes. A DevWorkspace that does not exist at all propagates the Kubernetes API 404 unchanged.
 
