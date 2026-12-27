@@ -16,6 +16,7 @@ import { FastifyInstance, FastifyRequest } from 'fastify';
 import WebSocket from 'ws';
 
 import { baseApiPath } from '@/constants/config';
+import { resolveAgentSandboxExecConfig } from '@/services/agentSandbox/exec/execConfig';
 import { assertAllowedExecUpgrade } from '@/services/agentSandbox/exec/execOriginAllowlist';
 import {
   EXEC_DENIAL,
@@ -24,15 +25,8 @@ import {
   ExecDenialCode,
   ExecServerFrame,
 } from '@/services/agentSandbox/exec/execProtocol';
-import {
-  DEFAULT_IDLE_TIMEOUT_MS,
-  DEFAULT_MAX_SESSIONS_PER_USER,
-  ExecSessionRegistry,
-} from '@/services/agentSandbox/exec/execSessionRegistry';
-import {
-  DEFAULT_KEEP_ALIVE_INTERVAL_MS,
-  startExecSupervision,
-} from '@/services/agentSandbox/exec/execSessionSupervisor';
+import { ExecSessionRegistry } from '@/services/agentSandbox/exec/execSessionRegistry';
+import { startExecSupervision } from '@/services/agentSandbox/exec/execSessionSupervisor';
 import {
   AgentSandboxClusterReader,
   AgentSandboxExecDeniedError,
@@ -50,32 +44,6 @@ import {
   startMockExecSession,
 } from '@/services/agentSandbox/exec/mockExecPort';
 import { logger } from '@/utils/logger';
-
-/** The environment variables that override the exec session defaults. */
-const ENV_MAX_SESSIONS_PER_USER = 'AGENT_SANDBOX_EXEC_MAX_SESSIONS_PER_USER';
-const ENV_IDLE_TIMEOUT_MS = 'AGENT_SANDBOX_EXEC_IDLE_TIMEOUT_MS';
-const ENV_KEEP_ALIVE_INTERVAL_MS = 'AGENT_SANDBOX_EXEC_KEEP_ALIVE_INTERVAL_MS';
-
-/**
- * Narrows a number to a positive integer. Anything else — undefined, zero,
- * a negative number, or a fraction — yields undefined so the caller falls
- * back to the default.
- */
-function toPositiveInteger(value: number | undefined): number | undefined {
-  return value !== undefined && Number.isInteger(value) && value > 0 ? value : undefined;
-}
-
-/**
- * Parses a positive integer from the environment. Anything else — a missing
- * value, zero, a negative number, a fraction, or prose — yields undefined
- * so the caller falls back to the default.
- */
-function parsePositiveIntegerEnv(value: string | undefined): number | undefined {
-  if (!value) {
-    return undefined;
-  }
-  return toPositiveInteger(Number(value));
-}
 
 /** The caller and the sandbox an exec connection asks to attach to. */
 export interface AgentSandboxExecRequest {
@@ -313,7 +281,7 @@ export function createAgentSandboxExecHandler(
         }
         logger.error(error, 'Agent sandbox exec: resolving the exec target failed.');
         deny(
-          EXEC_DENIAL.SANDBOX_TARGET_CHANGED,
+          EXEC_DENIAL.INTERNAL_ERROR,
           'The exec target of the agent sandbox could not be resolved.',
         );
         return;
@@ -359,7 +327,7 @@ export function createAgentSandboxExecHandler(
       logger.info({ ...audit }, 'Agent sandbox exec connection opened.');
     } catch (error) {
       logger.error(error, 'Agent sandbox exec: the connection failed unexpectedly.');
-      deny(EXEC_DENIAL.SANDBOX_TARGET_CHANGED, 'The exec connection failed unexpectedly.');
+      deny(EXEC_DENIAL.INTERNAL_ERROR, 'The exec connection failed unexpectedly.');
     }
   }
 }
@@ -429,22 +397,18 @@ function describeTeardown(code: ExecDenialCode): string {
  */
 function createDefaultAgentSandboxExecDeps(): AgentSandboxExecDeps {
   const tokenValidator = createMockTokenValidator();
+  const config = resolveAgentSandboxExecConfig(process.env);
   return {
     registry: new ExecSessionRegistry({
-      maxSessionsPerUser:
-        parsePositiveIntegerEnv(process.env[ENV_MAX_SESSIONS_PER_USER]) ??
-        DEFAULT_MAX_SESSIONS_PER_USER,
-      idleTimeoutMs:
-        parsePositiveIntegerEnv(process.env[ENV_IDLE_TIMEOUT_MS]) ?? DEFAULT_IDLE_TIMEOUT_MS,
+      maxSessionsPerUser: config.maxSessionsPerUser,
+      idleTimeoutMs: config.idleTimeoutMs,
     }),
     resolveTarget: resolveAgentSandboxExecTarget,
     createReader: createMockClusterReader,
     startExec: startMockExecSession,
     validateToken: token => tokenValidator.validate(token),
     getCallerId: getExecCallerId,
-    keepAliveIntervalMs:
-      parsePositiveIntegerEnv(process.env[ENV_KEEP_ALIVE_INTERVAL_MS]) ??
-      DEFAULT_KEEP_ALIVE_INTERVAL_MS,
+    keepAliveIntervalMs: config.keepAliveIntervalMs,
   };
 }
 

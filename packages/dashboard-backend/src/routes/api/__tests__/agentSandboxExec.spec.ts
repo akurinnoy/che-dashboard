@@ -401,6 +401,35 @@ describe('Agent sandbox exec route handler', () => {
     expect(harness.getPod).not.toHaveBeenCalled();
   });
 
+  test('maps an unexpected resolver failure at connect time to internal-error', async () => {
+    const harness = buildHarness({
+      resolveTarget: (): Promise<AgentSandboxExecTarget> =>
+        Promise.reject(new Error('the cluster reader exploded')),
+    });
+    const socket = buildSocket();
+
+    harness.handler(socket as unknown as WebSocket, buildRequest());
+    await flushPromises();
+
+    expect(sentDenial(socket)?.code).toBe(EXEC_DENIAL.INTERNAL_ERROR);
+    expect(socket.close).toHaveBeenCalledWith(1008);
+  });
+
+  test('maps an unexpected failure outside the guarded steps to internal-error', async () => {
+    const harness = buildHarness({
+      getCallerId: (): string => {
+        throw new Error('the token introspection exploded');
+      },
+    });
+    const socket = buildSocket();
+
+    harness.handler(socket as unknown as WebSocket, buildRequest());
+    await flushPromises();
+
+    expect(sentDenial(socket)?.code).toBe(EXEC_DENIAL.INTERNAL_ERROR);
+    expect(socket.close).toHaveBeenCalledWith(1008);
+  });
+
   test('maps a missing pod annotation to still-provisioning', async () => {
     const harness = buildHarness();
     harness.getDevWorkspace.mockResolvedValue(buildDevWorkspace({ annotations: {} }));

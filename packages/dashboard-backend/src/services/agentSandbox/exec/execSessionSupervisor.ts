@@ -10,45 +10,22 @@
  *   Red Hat, Inc. - initial API and implementation
  */
 
+import {
+  DEFAULT_KEEP_ALIVE_INTERVAL_MS,
+  ENV_KEEP_ALIVE_INTERVAL_MS,
+  parsePositiveIntegerEnv,
+  toPositiveInteger,
+} from '@/services/agentSandbox/exec/execConfig';
 import { EXEC_DENIAL, ExecDenialCode } from '@/services/agentSandbox/exec/execProtocol';
 import { AgentSandboxExecTarget } from '@/services/agentSandbox/exec/execTargetResolver';
 import { logger } from '@/utils/logger';
 
-/**
- * How often a supervised exec session is checked: a keep-alive frame is
- * sent, the caller's token is re-validated, and the exec target is
- * re-resolved. Re-resolution runs on every keep-alive tick, so a changed
- * pod annotation or a stopped sandbox tears the session down promptly
- * instead of leaving a terminal session attached to a stale pod.
- */
-export const DEFAULT_KEEP_ALIVE_INTERVAL_MS = 30_000;
-
-/** The environment variable that overrides the default keep-alive interval. */
-const ENV_KEEP_ALIVE_INTERVAL = 'AGENT_SANDBOX_EXEC_KEEP_ALIVE_INTERVAL_MS';
+export { DEFAULT_KEEP_ALIVE_INTERVAL_MS } from '@/services/agentSandbox/exec/execConfig';
 
 /** The interval configured through the environment, parsed once at module load. */
-const ENV_KEEP_ALIVE_INTERVAL_MS = parsePositiveInteger(process.env[ENV_KEEP_ALIVE_INTERVAL]);
-
-/**
- * Narrows a number to a positive integer. Anything else — a missing value,
- * zero, a negative number, or a fraction — yields undefined so the caller
- * falls back to the default.
- */
-function toPositiveInteger(value: number | undefined): number | undefined {
-  return value !== undefined && Number.isInteger(value) && value > 0 ? value : undefined;
-}
-
-/**
- * Parses a positive integer. Anything else — a missing value, zero, a
- * negative number, a fraction, or prose — yields undefined so the caller
- * falls back to the default.
- */
-function parsePositiveInteger(value: string | undefined): number | undefined {
-  if (!value) {
-    return undefined;
-  }
-  return toPositiveInteger(Number(value));
-}
+const ENV_KEEP_ALIVE_INTERVAL_PARSED = parsePositiveIntegerEnv(
+  process.env[ENV_KEEP_ALIVE_INTERVAL_MS],
+);
 
 /**
  * A live exec session under supervision. `sendKeepAlive` keeps the
@@ -109,7 +86,7 @@ export function startExecSupervision(
 ): () => void {
   const intervalMs =
     toPositiveInteger(deps.keepAliveIntervalMs) ??
-    ENV_KEEP_ALIVE_INTERVAL_MS ??
+    ENV_KEEP_ALIVE_INTERVAL_PARSED ??
     DEFAULT_KEEP_ALIVE_INTERVAL_MS;
 
   let closed = false;

@@ -40,6 +40,7 @@ export const EXEC_DENIAL = {
   IDLE_TIMEOUT: 'idle-timeout',
   TOKEN_EXPIRED: 'token-expired',
   SANDBOX_TARGET_CHANGED: 'sandbox-target-changed',
+  INTERNAL_ERROR: 'internal-error',
 } as const;
 
 export type ExecDenialCode = (typeof EXEC_DENIAL)[keyof typeof EXEC_DENIAL];
