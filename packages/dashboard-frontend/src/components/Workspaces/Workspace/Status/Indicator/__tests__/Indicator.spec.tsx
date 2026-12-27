@@ -15,13 +15,13 @@ import React from 'react';
 import { Provider } from 'react-redux';
 import renderer, { ReactTestRendererJSON } from 'react-test-renderer';
 
-import { enqueueAnnouncement } from '@/components/WorkspaceProgress/StepTitle/announceQueue';
+import { enqueueAnnouncement } from '@/components/Workspaces/Progress/StepTitle/announceQueue';
 import { WorkspaceStatusIndicator } from '@/components/Workspaces/Workspace/Status/Indicator';
 import { BRANDING_DEFAULT } from '@/services/bootstrap/branding.constant';
 import { DevWorkspaceStatus, WorkspaceStatus } from '@/services/helpers/types';
 import { MockStoreBuilder } from '@/store/__mocks__/mockStore';
 
-jest.mock('@/components/WorkspaceProgress/StepTitle/announceQueue', () => ({
+jest.mock('@/components/Workspaces/Progress/StepTitle/announceQueue', () => ({
   enqueueAnnouncement: jest.fn(),
 }));
 

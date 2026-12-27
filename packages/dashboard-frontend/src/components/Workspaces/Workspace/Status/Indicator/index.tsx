@@ -14,8 +14,8 @@ import React, { useEffect, useRef } from 'react';
 import { connect, ConnectedProps } from 'react-redux';
 
 import { CheTooltip } from '@/components/CheTooltip';
-import { enqueueAnnouncement } from '@/components/WorkspaceProgress/StepTitle/announceQueue';
-import { useAnnounceOnChange } from '@/components/WorkspaceProgress/StepTitle/useAnnounceOnChange';
+import { enqueueAnnouncement } from '@/components/Workspaces/Progress/StepTitle/announceQueue';
+import { useAnnounceOnChange } from '@/components/Workspaces/Progress/StepTitle/useAnnounceOnChange';
 import {
   getSccMismatchTooltip,
   useStatusIcon,

@@ -16,7 +16,7 @@ import React from 'react';
 import { Provider } from 'react-redux';
 
 import AdditionalGitRemote from '@/components/ImportFromGit/RepoOptionsAccordion/GitRepoOptions/AdditionalGitRemotes/gitRemote';
-import { GitRemote } from '@/components/WorkspaceProgress/CreatingSteps/Apply/Devfile/getGitRemotes';
+import { GitRemote } from '@/components/Workspaces/Progress/CreatingSteps/Apply/Devfile/getGitRemotes';
 import getComponentRenderer, { screen } from '@/services/__mocks__/getComponentRenderer';
 import { MockStoreBuilder } from '@/store/__mocks__/mockStore';
 

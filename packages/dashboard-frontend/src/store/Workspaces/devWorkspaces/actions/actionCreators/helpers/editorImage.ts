@@ -15,7 +15,7 @@ import common from '@eclipse-che/common';
 import { dump, load } from 'js-yaml';
 import cloneDeep from 'lodash/cloneDeep';
 
-import { FactorySource } from '@/components/WorkspaceProgress/CreatingSteps/Apply/Devfile/prepareDevfile';
+import { FactorySource } from '@/components/Workspaces/Progress/CreatingSteps/Apply/Devfile/prepareDevfile';
 import devfileApi from '@/services/devfileApi';
 import { buildFactoryParams } from '@/services/helpers/factoryFlow/buildFactoryParams';
 import { COMPONENT_UPDATE_POLICY } from '@/services/workspace-client/devworkspace/devWorkspaceClient';

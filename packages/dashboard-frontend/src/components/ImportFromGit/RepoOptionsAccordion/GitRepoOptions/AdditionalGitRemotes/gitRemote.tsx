@@ -29,7 +29,7 @@ import { connect, ConnectedProps } from 'react-redux';
 import { CheTooltip } from '@/components/CheTooltip';
 import { validateBrName, validateLocation } from '@/components/ImportFromGit/helpers';
 import styles from '@/components/ImportFromGit/RepoOptionsAccordion/GitRepoOptions/AdditionalGitRemotes/index.module.css';
-import { GitRemote } from '@/components/WorkspaceProgress/CreatingSteps/Apply/Devfile/getGitRemotes';
+import { GitRemote } from '@/components/Workspaces/Progress/CreatingSteps/Apply/Devfile/getGitRemotes';
 import { ROUTE } from '@/Routes';
 import { FactoryLocationAdapter } from '@/services/factory-location-adapter';
 import { UserPreferencesTab } from '@/services/helpers/types';

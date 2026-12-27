@@ -14,7 +14,7 @@ import { PageContext, PageSidebar, PageSidebarBody } from '@patternfly/react-cor
 import { History } from 'history';
 import React from 'react';
 
-import { useAnnounceOnChange } from '@/components/WorkspaceProgress/StepTitle/useAnnounceOnChange';
+import { useAnnounceOnChange } from '@/components/Workspaces/Progress/StepTitle/useAnnounceOnChange';
 import Navigation from '@/Layout/Navigation';
 
 export type Props = {
