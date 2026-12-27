@@ -71,6 +71,49 @@ describe('ExecSessionRegistry', () => {
     );
   });
 
+  test('refuses an open whose session id is already tracked, leaving the registry unchanged', () => {
+    const registry = new ExecSessionRegistry({ idleTimeoutMs: IDLE_TIMEOUT_MS });
+    const first = buildHandle(USER_ID, 'session-1');
+    registry.open(first);
+
+    const duplicate = buildHandle(USER_ID, 'session-1');
+    expect(() => registry.open(duplicate)).toThrow(AgentSandboxExecDeniedError);
+    expect(() => registry.open(duplicate)).toThrow(
+      expect.objectContaining({ code: EXEC_DENIAL.INVALID_REQUEST }),
+    );
+    expect(() => registry.open(buildHandle(OTHER_USER_ID, 'session-1'))).toThrow(
+      expect.objectContaining({ code: EXEC_DENIAL.INVALID_REQUEST }),
+    );
+    expect(registry.countForUser(USER_ID)).toBe(1);
+
+    // the tracked session keeps its own idle timer; the refused duplicates
+    // must not have armed one, so only the tracked handle times out.
+    jest.advanceTimersByTime(IDLE_TIMEOUT_MS);
+    expect(duplicate.close).not.toHaveBeenCalled();
+    expect(first.close).toHaveBeenCalledTimes(1);
+    expect(first.close).toHaveBeenCalledWith(EXEC_DENIAL.IDLE_TIMEOUT);
+  });
+
+  test('a session-limit refusal leaves the registry unchanged', () => {
+    const registry = new ExecSessionRegistry({
+      maxSessionsPerUser: 1,
+      idleTimeoutMs: IDLE_TIMEOUT_MS,
+    });
+    const first = buildHandle(USER_ID, 'session-1');
+    registry.open(first);
+
+    const refused = buildHandle(USER_ID, 'session-2');
+    expect(() => registry.open(refused)).toThrow(
+      expect.objectContaining({ code: EXEC_DENIAL.SESSION_LIMIT_REACHED }),
+    );
+    expect(registry.countForUser(USER_ID)).toBe(1);
+
+    jest.advanceTimersByTime(IDLE_TIMEOUT_MS);
+    expect(refused.close).not.toHaveBeenCalled();
+    expect(first.close).toHaveBeenCalledTimes(1);
+    expect(registry.countForUser(USER_ID)).toBe(0);
+  });
+
   test('does not refuse sessions of other users when one user is at the cap', () => {
     const registry = new ExecSessionRegistry();
 

@@ -10,6 +10,7 @@
  *   Red Hat, Inc. - initial API and implementation
  */
 
+import { sanitizeForErrorMessage } from '@/services/agentSandbox/errors';
 import { EXEC_DENIAL, ExecDenialCode } from '@/services/agentSandbox/exec/execProtocol';
 import { AgentSandboxExecDeniedError } from '@/services/agentSandbox/exec/execTargetResolver';
 
@@ -61,10 +62,19 @@ export class ExecSessionRegistry {
 
   /**
    * Registers a live session and starts its idle timer. Refuses with
-   * `session-limit-reached` when the user already holds the maximum
-   * number of sessions, leaving the registry unchanged.
+   * `invalid-request` when the session id is already tracked — a duplicate
+   * id would silently replace the live session and orphan its idle timer,
+   * which would later close the replacement while it is still active —
+   * and with `session-limit-reached` when the user already holds the
+   * maximum number of sessions. Both refusals leave the registry unchanged.
    */
   open(session: ExecSessionHandle): void {
+    if (this.sessions.has(session.sessionId)) {
+      throw new AgentSandboxExecDeniedError(
+        EXEC_DENIAL.INVALID_REQUEST,
+        `An exec session with the id "${sanitizeForErrorMessage(session.sessionId)}" is already tracked.`,
+      );
+    }
     if (this.countForUser(session.userId) >= this.maxSessionsPerUser) {
       throw new AgentSandboxExecDeniedError(
         EXEC_DENIAL.SESSION_LIMIT_REACHED,
