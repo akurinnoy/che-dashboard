@@ -267,6 +267,56 @@ describe('getAgentStatus', () => {
       reason: 'pod failed to start',
     });
   });
+
+  it('should classify a gateway-pattern message of an unknown reason code when deriving from the devworkspace alone', () => {
+    const devworkspace = buildDevWorkspace(
+      { started: true },
+      {
+        phase: 'Failed',
+        conditions: [
+          {
+            type: 'FailedStart',
+            status: 'True',
+            reason: 'SomeNewCode',
+            message: 'the workspace gateway is unreachable',
+          },
+        ],
+      },
+    );
+
+    const watchDescriptor = getAgentStatus(devworkspace, undefined);
+    const fetchDescriptor = getAgentStatus(buildDevWorkspace(), {
+      status: AgentSandboxStatus.FAILED,
+      reason: AgentSandboxFailureReason.GATEWAY_UNREACHABLE,
+      message: 'the workspace gateway is unreachable',
+    });
+
+    expect(watchDescriptor.status).toBe('Failed');
+    expect(watchDescriptor.reason).toBe(fetchDescriptor.reason);
+    expect(watchDescriptor.reason).not.toBe('the workspace gateway is unreachable');
+  });
+
+  it('should render the same failure explanation on the fetch path and the watch path', () => {
+    const condition = {
+      type: 'FailedStart',
+      status: 'True',
+      reason: 'SomeNewCode',
+      message: 'start progress deadline exceeded during sync',
+    };
+    const devworkspace = buildDevWorkspace(
+      { started: true },
+      { phase: 'Failed', conditions: [condition] },
+    );
+
+    const watchDescriptor = getAgentStatus(devworkspace, undefined);
+    const fetchDescriptor = getAgentStatus(devworkspace, {
+      status: AgentSandboxStatus.FAILED,
+      reason: AgentSandboxFailureReason.PROGRESS_TIMEOUT,
+      message: condition.message,
+    });
+
+    expect(watchDescriptor).toEqual(fetchDescriptor);
+  });
 });
 
 describe('AGENT_STATUS_LABELS', () => {

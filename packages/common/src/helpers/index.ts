@@ -10,6 +10,7 @@
  *   Red Hat, Inc. - initial API and implementation
  */
 
+import * as agentSandbox from './agent-sandbox';
 import * as errors from './errors';
 import * as quantity from './quantity';
 import {
@@ -19,6 +20,7 @@ import {
 } from './sanitize';
 
 export default {
+  agentSandbox,
   errors,
   quantity,
   sanitizeLocation,

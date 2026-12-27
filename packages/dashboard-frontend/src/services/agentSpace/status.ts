@@ -15,6 +15,7 @@ import {
   AgentSandboxFailureReason,
   AgentSandboxStatus,
   type AgentSandboxStatusInfo,
+  helpers,
 } from '@eclipse-che/common';
 
 import devfileApi from '@/services/devfileApi';
@@ -80,18 +81,21 @@ function describeStatus(status: AgentStatus, reason?: string): AgentStatusDescri
 }
 
 /**
- * Resolves the user-facing failure explanation of a status info:
- * the classified reason message when the reason is known, the raw
- * message otherwise.
+ * Resolves the user-facing failure explanation from a classified failure
+ * reason: the friendly message when the reason is known, the fallback —
+ * the raw message — otherwise.
  */
-function describeFailureReason(statusInfo: AgentSandboxStatusInfo): string | undefined {
-  switch (statusInfo.reason) {
+function describeFailureReason(
+  reason: AgentSandboxFailureReason | undefined,
+  fallbackMessage: string | undefined,
+): string | undefined {
+  switch (reason) {
     case AgentSandboxFailureReason.GATEWAY_UNREACHABLE:
       return GATEWAY_UNREACHABLE_MESSAGE;
     case AgentSandboxFailureReason.PROGRESS_TIMEOUT:
       return PROGRESS_TIMEOUT_MESSAGE;
     default:
-      return statusInfo.message;
+      return fallbackMessage;
   }
 }
 
@@ -101,29 +105,28 @@ function describeFailureReason(statusInfo: AgentSandboxStatusInfo): string | und
 function describeStatusInfo(statusInfo: AgentSandboxStatusInfo): AgentStatusDescriptor {
   const status = toAgentStatus(statusInfo.status);
   const reason =
-    status === 'Failed' || status === 'Stopped' ? describeFailureReason(statusInfo) : undefined;
+    status === 'Failed' || status === 'Stopped'
+      ? describeFailureReason(statusInfo.reason, statusInfo.message)
+      : undefined;
   return describeStatus(status, reason);
 }
 
 /**
  * Resolves the user-facing failure explanation of a `FailedStart: True`
- * condition, mirroring the backend classification: known condition reason
- * codes map to the same friendly messages as the status info path, and every
- * other failure keeps the raw condition message so the explanation does not
- * flicker between a full fetch and a live watch update.
+ * condition: the condition is classified by the shared classifier — the
+ * same one the backend uses — and a classified reason maps to the same
+ * friendly message as the status info path, so the explanation does not
+ * flicker between a full fetch and a live watch update. Every other failure
+ * keeps the raw condition message.
  */
 function describeFailedStartCondition(
   failedStart: V1alpha2DevWorkspaceStatusConditions,
 ): string | undefined {
-  switch (failedStart.reason?.toLowerCase()) {
-    case 'gatewayunavailable':
-    case 'gatewayunreachable':
-      return GATEWAY_UNREACHABLE_MESSAGE;
-    case 'progresstimeout':
-      return PROGRESS_TIMEOUT_MESSAGE;
-    default:
-      return failedStart.message;
-  }
+  const reason = helpers.agentSandbox.classifyAgentSandboxFailureReason(
+    failedStart.reason,
+    failedStart.message,
+  );
+  return describeFailureReason(reason, failedStart.message);
 }
 
 /**
