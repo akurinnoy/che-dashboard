@@ -18,7 +18,7 @@ import { ContainerImageField } from '@/components/ImportFromGit/RepoOptionsAccor
 import { CreateNewIfExistingField } from '@/components/ImportFromGit/RepoOptionsAccordion/AdvancedOptions/CreateNewIfExistingField';
 import { TemporaryStorageField } from '@/components/ImportFromGit/RepoOptionsAccordion/AdvancedOptions/TemporaryStorageField';
 import { MemoryLimitField } from '@/components/MemoryLimitField';
-import { CREATE_NEW_IF_EXIST_SWITCH_ID } from '@/pages/GetStarted/SamplesList/Toolbar/CreateNewIfExistSwitch';
+import { CREATE_NEW_IF_EXIST_SWITCH_ID } from '@/pages/Workspaces/GetStarted/SamplesList/Toolbar/CreateNewIfExistSwitch';
 
 export type Props = {
   containerImage: string | undefined;

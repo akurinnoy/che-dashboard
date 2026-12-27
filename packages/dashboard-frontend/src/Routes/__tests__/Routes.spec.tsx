@@ -27,7 +27,7 @@ import { LoaderTab, WorkspaceDetailsTab } from '@/services/helpers/types';
 import { constructWorkspace, Workspace } from '@/services/workspace-adapter';
 import { DevWorkspaceBuilder } from '@/store/__mocks__/devWorkspaceBuilder';
 
-jest.mock('@/pages/GetStarted', () => {
+jest.mock('@/pages/Workspaces/GetStarted', () => {
   return function GetStarted() {
     return <span>Create Workspace</span>;
   };
@@ -42,12 +42,12 @@ jest.mock('@/containers/Workspaces/Details', () => {
     return <span>Workspace Details</span>;
   };
 });
-jest.mock('@/containers/Loader', () => {
+jest.mock('@/containers/Workspaces/Loader', () => {
   return function Loader() {
     return <span>Loader</span>;
   };
 });
-jest.mock('@/pages/UserPreferences', () => {
+jest.mock('@/pages/Workspaces/UserPreferences', () => {
   return function UserPreferences() {
     return <span>User Preferences</span>;
   };

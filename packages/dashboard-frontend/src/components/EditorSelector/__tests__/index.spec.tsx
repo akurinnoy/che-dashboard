@@ -16,7 +16,7 @@ import React from 'react';
 import { Provider } from 'react-redux';
 
 import EditorSelector from '@/components/EditorSelector';
-import mockPlugins from '@/pages/GetStarted/__tests__/plugins.json';
+import mockPlugins from '@/pages/Workspaces/GetStarted/__tests__/plugins.json';
 import getComponentRenderer, { screen, within } from '@/services/__mocks__/getComponentRenderer';
 import { che } from '@/services/models';
 import { MockStoreBuilder } from '@/store/__mocks__/mockStore';

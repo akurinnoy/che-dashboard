@@ -14,7 +14,7 @@ import { FormGroup, Switch } from '@patternfly/react-core';
 import React from 'react';
 
 import { Navigation } from '@/Layout/Navigation';
-import { CREATE_NEW_IF_EXIST_SWITCH_ID } from '@/pages/GetStarted/SamplesList/Toolbar/CreateNewIfExistSwitch';
+import { CREATE_NEW_IF_EXIST_SWITCH_ID } from '@/pages/Workspaces/GetStarted/SamplesList/Toolbar/CreateNewIfExistSwitch';
 
 export type Props = {
   onChange: (createNewIfExisting: boolean | undefined) => void;

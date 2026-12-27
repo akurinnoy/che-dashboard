@@ -16,11 +16,11 @@ import { Params, Route, Routes } from 'react-router-dom';
 import CreateAgentContainer from '@/containers/AgentSpace/Create';
 import AgentSpaceDetailsContainer from '@/containers/AgentSpace/Details';
 import AgentSpaceListContainer from '@/containers/AgentSpace/List';
-import GetStartedContainer from '@/containers/GetStarted';
-import RestoreFromBackupContainer from '@/containers/RestoreFromBackup';
-import UserPreferencesContainer from '@/containers/UserPreferences';
 import WorkspaceDetailsContainer from '@/containers/Workspaces/Details';
+import GetStartedContainer from '@/containers/Workspaces/GetStarted';
 import WorkspacesListContainer from '@/containers/Workspaces/List';
+import RestoreFromBackupContainer from '@/containers/Workspaces/RestoreFromBackup';
+import UserPreferencesContainer from '@/containers/Workspaces/UserPreferences';
 import AgentSpaceGate from '@/Routes/AgentSpaceGate';
 import { Redirects } from '@/Routes/Redirects';
 
@@ -45,7 +45,7 @@ export enum ROUTE {
 
 export type WorkspaceRouteParams = Params<'namespace' | 'workspaceName'>;
 
-const LoaderContainer = React.lazy(() => import('../containers/Loader'));
+const LoaderContainer = React.lazy(() => import('@/containers/Workspaces/Loader'));
 
 export function AppRoutes(): React.ReactElement {
   return (
