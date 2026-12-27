@@ -395,6 +395,38 @@ describe('Agent sandbox exec route handler', () => {
     },
   );
 
+  test.each([
+    ['an invalid sandbox name', { sandboxName: 'Not_A_Valid_Name' }],
+    ['an invalid namespace', { namespace: 'Not_A_Valid_Namespace' }],
+  ])(
+    'refuses %s with invalid-request before any cluster access',
+    async (_label: string, query: Record<string, string>) => {
+      const harness = buildHarness();
+      setupHappyPath(harness.getDevWorkspace, harness.getPod);
+      const socket = buildSocket();
+
+      harness.handler(socket as unknown as WebSocket, buildRequest({ query }));
+      await flushPromises();
+
+      expect(sentDenial(socket)?.code).toBe(EXEC_DENIAL.INVALID_REQUEST);
+      expect(socket.close).toHaveBeenCalledWith(1008);
+      expect(harness.getDevWorkspace).not.toHaveBeenCalled();
+    },
+  );
+
+  test('refuses an invalid or expired token with unauthenticated at connect time', async () => {
+    const harness = buildHarness({ validateToken: (): boolean => false });
+    setupHappyPath(harness.getDevWorkspace, harness.getPod);
+    const socket = buildSocket();
+
+    harness.handler(socket as unknown as WebSocket, buildRequest());
+    await flushPromises();
+
+    expect(sentDenial(socket)?.code).toBe(EXEC_DENIAL.UNAUTHENTICATED);
+    expect(socket.close).toHaveBeenCalledWith(1008);
+    expect(harness.getDevWorkspace).not.toHaveBeenCalled();
+  });
+
   test('refuses with agent-sandbox-disabled while the feature flag is off', async () => {
     const harness = buildHarness({
       isFeatureEnabled: (): Promise<boolean> => Promise.resolve(false),
@@ -557,13 +589,17 @@ describe('Agent sandbox exec route handler', () => {
 
   test('tears the session down with token-expired when the token dies at the tick', async () => {
     jest.useFakeTimers();
-    const harness = buildHarness({ validateToken: (): boolean => false });
+    // The token is valid at connect time and dies before the first tick:
+    // only the supervision check can catch it now.
+    let tokenValid = true;
+    const harness = buildHarness({ validateToken: (): boolean => tokenValid });
     setupHappyPath(harness.getDevWorkspace, harness.getPod);
     const socket = buildSocket();
 
     harness.handler(socket as unknown as WebSocket, buildRequest());
     await flushPromises();
 
+    tokenValid = false;
     await jest.advanceTimersByTimeAsync(KEEP_ALIVE_INTERVAL_MS);
 
     expect(sentDenial(socket)?.code).toBe(EXEC_DENIAL.TOKEN_EXPIRED);

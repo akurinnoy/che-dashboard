@@ -23,6 +23,23 @@ import {
 } from '@/services/agentSandbox/errors';
 import { logger } from '@/utils/logger';
 
+// DNS-1123 label: the format the Kubernetes API requires of namespace and
+// DevWorkspace names — lowercase alphanumeric characters or "-", starting
+// and ending with an alphanumeric, max 63 characters.
+const DNS_1123_LABEL_MAX_LENGTH = 63;
+const DNS_1123_LABEL_PATTERN = /^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/;
+
+/**
+ * Whether a value is a valid DNS-1123 label — the format the Kubernetes
+ * API requires of namespace and object names. Both the agent sandbox REST
+ * routes and the exec channel validate their names against this rule, so
+ * a malformed name is refused with a typed error instead of surfacing as
+ * an opaque apiserver failure.
+ */
+export function isDns1123Label(value: string): boolean {
+  return value.length <= DNS_1123_LABEL_MAX_LENGTH && DNS_1123_LABEL_PATTERN.test(value);
+}
+
 // Fully anchored digest-pinned image reference: a registry host (optionally
 // with a port) and repository path segments, an optional tag, and a sha256
 // digest. Policy decisions: a tag before the digest is allowed (tag@digest

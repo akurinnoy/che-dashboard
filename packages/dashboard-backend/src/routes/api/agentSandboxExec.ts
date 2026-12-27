@@ -46,6 +46,7 @@ import {
   MockExecSession,
   startMockExecSession,
 } from '@/services/agentSandbox/exec/mockExecPort';
+import { isDns1123Label } from '@/services/agentSandbox/validation';
 import { logger } from '@/utils/logger';
 
 /** The caller and the sandbox an exec connection asks to attach to. */
@@ -212,6 +213,13 @@ export function createAgentSandboxExecHandler(
         deny(EXEC_DENIAL.UNAUTHENTICATED, 'The exec connection must carry the caller token.');
         return;
       }
+      // An invalid or expired token is refused here, at connect time —
+      // not on the first supervision tick after the session is already
+      // open.
+      if (!deps.validateToken(token)) {
+        deny(EXEC_DENIAL.UNAUTHENTICATED, 'The token of the exec connection is not valid.');
+        return;
+      }
 
       // The upgrade guard: the caller must be the dashboard's own site,
       // speaking the exec channel protocol.
@@ -242,6 +250,16 @@ export function createAgentSandboxExecHandler(
         deny(
           EXEC_DENIAL.INVALID_REQUEST,
           'The exec request must name a namespace, a sandbox, and a command of "agent" or "shell".',
+        );
+        return;
+      }
+      // The same name rule the sibling REST routes enforce: a value that is
+      // not a DNS-1123 label would only fail later, as an opaque apiserver
+      // error, so it is refused here with a typed denial instead.
+      if (!isDns1123Label(namespace) || !isDns1123Label(sandboxName)) {
+        deny(
+          EXEC_DENIAL.INVALID_REQUEST,
+          'The namespace and the sandbox name must each be a DNS-1123 label (lowercase alphanumeric characters or "-", starting and ending with an alphanumeric, max 63 characters).',
         );
         return;
       }
