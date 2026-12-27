@@ -27,6 +27,7 @@ interface DevWorkspaceCondition {
   type: string;
   status: string;
   message?: string;
+  reason?: string;
 }
 
 function buildDevWorkspace(
@@ -75,6 +76,46 @@ describe('getAgentStatus', () => {
     expect(
       getAgentStatus(buildDevWorkspace({ started: false }, { phase: 'Failed' }), undefined),
     ).toEqual({ status: 'Stopped', label: 'Stopped', reason: undefined });
+  });
+
+  it('should keep the failed start message of a sandbox stopped after a failure when deriving from the devworkspace alone', () => {
+    const devworkspace = buildDevWorkspace(
+      { started: false },
+      {
+        phase: 'Failed',
+        conditions: [{ type: 'FailedStart', status: 'True', message: 'pod failed to start' }],
+      },
+    );
+
+    expect(getAgentStatus(devworkspace, undefined)).toEqual({
+      status: 'Stopped',
+      label: 'Stopped',
+      reason: 'pod failed to start',
+    });
+  });
+
+  it('should classify a known failure reason code of a stopped sandbox when deriving from the devworkspace alone', () => {
+    const devworkspace = buildDevWorkspace(
+      { started: false },
+      {
+        phase: 'Failed',
+        conditions: [
+          {
+            type: 'FailedStart',
+            status: 'True',
+            reason: 'GatewayUnreachable',
+            message: 'raw operator message',
+          },
+        ],
+      },
+    );
+
+    const descriptor = getAgentStatus(devworkspace, undefined);
+
+    expect(descriptor.status).toBe('Stopped');
+    expect(descriptor.reason?.toLowerCase()).toContain('gateway');
+    expect(descriptor.reason?.toLowerCase()).toContain('unreachable');
+    expect(descriptor.reason).not.toBe('raw operator message');
   });
 
   it('should map a failed phase to Failed', () => {
@@ -137,6 +178,18 @@ describe('getAgentStatus', () => {
     expect(descriptor.status).toBe('Stopped');
     expect(descriptor.label).toBe('Stopped');
     expect(descriptor.reason?.toLowerCase()).toContain('unreachable');
+  });
+
+  it('should map an unrecognized status info status to the Stopped descriptor', () => {
+    const statusInfo: AgentSandboxStatusInfo = {
+      status: 'BogusStatus' as unknown as AgentSandboxStatus,
+    };
+
+    expect(getAgentStatus(buildDevWorkspace(), statusInfo)).toEqual({
+      status: 'Stopped',
+      label: 'Stopped',
+      reason: undefined,
+    });
   });
 
   it('should let the status info win over a conflicting devworkspace phase', () => {

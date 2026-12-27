@@ -10,6 +10,7 @@
  *   Red Hat, Inc. - initial API and implementation
  */
 
+import type { V1alpha2DevWorkspaceStatusConditions } from '@devfile/api';
 import {
   AgentSandboxFailureReason,
   AgentSandboxStatus,
@@ -50,7 +51,9 @@ const PROGRESS_TIMEOUT_MESSAGE =
   'The agent sandbox did not become ready in time and the start timed out. Start the agent again or contact the administrator.';
 
 /**
- * Converts the contract status enum to the UI status.
+ * Converts the contract status enum to the UI status. The status arrives as
+ * raw JSON over HTTP, so a value the contract does not know yet — a backend
+ * and frontend version skew — falls back to the safe `Stopped` default.
  */
 function toAgentStatus(status: AgentSandboxStatus): AgentStatus {
   switch (status) {
@@ -62,6 +65,8 @@ function toAgentStatus(status: AgentSandboxStatus): AgentStatus {
       return 'Stopped';
     case AgentSandboxStatus.FAILED:
       return 'Failed';
+    default:
+      return 'Stopped';
   }
 }
 
@@ -101,19 +106,50 @@ function describeStatusInfo(statusInfo: AgentSandboxStatusInfo): AgentStatusDesc
 }
 
 /**
+ * Resolves the user-facing failure explanation of a `FailedStart: True`
+ * condition, mirroring the backend classification: known condition reason
+ * codes map to the same friendly messages as the status info path, and every
+ * other failure keeps the raw condition message so the explanation does not
+ * flicker between a full fetch and a live watch update.
+ */
+function describeFailedStartCondition(
+  failedStart: V1alpha2DevWorkspaceStatusConditions,
+): string | undefined {
+  switch (failedStart.reason?.toLowerCase()) {
+    case 'gatewayunavailable':
+    case 'gatewayunreachable':
+      return GATEWAY_UNREACHABLE_MESSAGE;
+    case 'progresstimeout':
+      return PROGRESS_TIMEOUT_MESSAGE;
+    default:
+      return failedStart.message;
+  }
+}
+
+/**
  * Derives the status from the DevWorkspace alone, mirroring the backend
- * mapping: a `false` `spec.started` wins over every condition; a `Ready:
- * True` condition is checked before a `FailedStart: True` condition so a
- * stale failure cannot mask a recovered sandbox; a `FailedStart: True`
- * condition marks a failure explained by the condition message; the phase
- * is the fallback when no condition decides.
+ * mapping: a `false` `spec.started` wins over every condition and maps to
+ * `Stopped`, keeping the `FailedStart` condition's failure explanation when
+ * the sandbox was stopped after a failure so a clean stop and a
+ * stop-after-failure stay distinguishable; a `Ready: True` condition is
+ * checked before a `FailedStart: True` condition so a stale failure cannot
+ * mask a recovered sandbox; a `FailedStart: True` condition marks a failure
+ * explained by the condition; the phase is the fallback when no condition
+ * decides.
  */
 function describeDevWorkspace(devworkspace: devfileApi.DevWorkspace): AgentStatusDescriptor {
+  const conditions = devworkspace.status?.conditions ?? [];
+  const failedStart = conditions.find(
+    condition => condition.type === 'FailedStart' && condition.status === 'True',
+  );
+
   if (devworkspace.spec?.started === false) {
-    return describeStatus('Stopped');
+    return describeStatus(
+      'Stopped',
+      failedStart ? describeFailedStartCondition(failedStart) : undefined,
+    );
   }
 
-  const conditions = devworkspace.status?.conditions ?? [];
   const ready = conditions.some(
     condition => condition.type === 'Ready' && condition.status === 'True',
   );
@@ -121,11 +157,8 @@ function describeDevWorkspace(devworkspace: devfileApi.DevWorkspace): AgentStatu
     return describeStatus('Running');
   }
 
-  const failedStart = conditions.find(
-    condition => condition.type === 'FailedStart' && condition.status === 'True',
-  );
   if (failedStart) {
-    return describeStatus('Failed', failedStart.message);
+    return describeStatus('Failed', describeFailedStartCondition(failedStart));
   }
 
   switch (devworkspace.status?.phase) {
@@ -146,11 +179,13 @@ function describeDevWorkspace(devworkspace: devfileApi.DevWorkspace): AgentStatu
  * mapping of the DevWorkspace, so the DevWorkspace phase is ignored.
  * Without a status info — live watch updates deliver only a DevWorkspace —
  * the backend mapping is mirrored: a `false` `spec.started` maps to
- * `Stopped` regardless of the phase, a `Ready: True` condition maps to
- * `Running` before a `FailedStart: True` condition is considered, a
- * `FailedStart: True` condition maps to `Failed` explained by the
- * condition message, and everything else is still `Starting` unless the
- * phase says otherwise. Missing inputs map to the safe `Stopped` default.
+ * `Stopped` regardless of the phase, keeping the `FailedStart` condition's
+ * failure explanation when the sandbox was stopped after a failure, a
+ * `Ready: True` condition maps to `Running` before a `FailedStart: True`
+ * condition is considered, a `FailedStart: True` condition maps to `Failed`
+ * explained by the condition, and everything else is still `Starting` unless
+ * the phase says otherwise. Missing inputs map to the safe `Stopped`
+ * default.
  */
 export function getAgentStatus(
   devworkspace: devfileApi.DevWorkspace | undefined,
