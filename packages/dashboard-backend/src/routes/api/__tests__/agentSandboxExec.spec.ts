@@ -177,6 +177,7 @@ function buildHarness(overrides: Partial<AgentSandboxExecDeps> = {}): HandlerHar
     startExec,
     validateToken: (): boolean => true,
     getCallerId: decodeExecCallerIdUnchecked,
+    isFeatureEnabled: (): Promise<boolean> => Promise.resolve(true),
     keepAliveIntervalMs: KEEP_ALIVE_INTERVAL_MS,
     ...overrides,
   };
@@ -393,6 +394,39 @@ describe('Agent sandbox exec route handler', () => {
       expect(harness.getDevWorkspace).not.toHaveBeenCalled();
     },
   );
+
+  test('refuses with agent-sandbox-disabled while the feature flag is off', async () => {
+    const harness = buildHarness({
+      isFeatureEnabled: (): Promise<boolean> => Promise.resolve(false),
+    });
+    setupHappyPath(harness.getDevWorkspace, harness.getPod);
+    const socket = buildSocket();
+
+    harness.handler(socket as unknown as WebSocket, buildRequest());
+    await flushPromises();
+
+    expect(sentDenial(socket)?.code).toBe(EXEC_DENIAL.AGENT_SANDBOX_DISABLED);
+    expect(socket.close).toHaveBeenCalledWith(1008);
+    // The gate holds before any cluster access and before a session slot
+    // is reserved.
+    expect(harness.getDevWorkspace).not.toHaveBeenCalled();
+    expect(harness.deps.registry.countForUser(CALLER_ID)).toBe(0);
+  });
+
+  test('maps a failing feature-flag read to internal-error', async () => {
+    const harness = buildHarness({
+      isFeatureEnabled: (): Promise<boolean> => Promise.reject(new Error('config read failed')),
+    });
+    setupHappyPath(harness.getDevWorkspace, harness.getPod);
+    const socket = buildSocket();
+
+    harness.handler(socket as unknown as WebSocket, buildRequest());
+    await flushPromises();
+
+    expect(sentDenial(socket)?.code).toBe(EXEC_DENIAL.INTERNAL_ERROR);
+    expect(socket.close).toHaveBeenCalledWith(1008);
+    expect(harness.getDevWorkspace).not.toHaveBeenCalled();
+  });
 
   test('maps a forbidden DevWorkspace read to forbidden', async () => {
     const harness = buildHarness();

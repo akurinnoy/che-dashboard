@@ -39,6 +39,7 @@ export const EXEC_DENIAL_CODES = [
   'unauthenticated',
   'origin-rejected',
   'subprotocol-rejected',
+  'agent-sandbox-disabled',
   'invalid-request',
   'client-target-refused',
   'still-provisioning',

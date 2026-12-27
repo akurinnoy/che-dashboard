@@ -17,6 +17,8 @@ import WebSocket from 'ws';
 
 import { baseApiPath } from '@/constants/config';
 import { isLocalRun } from '@/localRun';
+import { getDevWorkspaceClient } from '@/routes/api/helpers/getDevWorkspaceClient';
+import { getServiceAccountToken } from '@/routes/api/helpers/getServiceAccountToken';
 import { resolveAgentSandboxExecConfig } from '@/services/agentSandbox/exec/execConfig';
 import { assertAllowedExecUpgrade } from '@/services/agentSandbox/exec/execOriginAllowlist';
 import {
@@ -70,6 +72,11 @@ export interface AgentSandboxExecDeps {
   validateToken(token: string): boolean;
   /** The caller id the token's claims name, or undefined when they name none. */
   getCallerId(token: string): string | undefined;
+  /**
+   * Whether the agent sandbox feature is enabled in the cluster
+   * configuration, checked per connection before anything else runs.
+   */
+  isFeatureEnabled(): Promise<boolean>;
   /** How often a supervised session is pinged and re-checked. */
   keepAliveIntervalMs: number;
 }
@@ -240,6 +247,25 @@ export function createAgentSandboxExecHandler(
       }
       audit.namespace = namespace;
       audit.sandboxName = sandboxName;
+
+      // The feature gate, checked per connection like the sibling mutation
+      // routes check it per request: while the agent sandbox feature is
+      // off in the cluster configuration, no exec connection is accepted.
+      // A read that fails closes the connection too — the gate fails
+      // closed.
+      try {
+        if (!(await deps.isFeatureEnabled())) {
+          deny(
+            EXEC_DENIAL.AGENT_SANDBOX_DISABLED,
+            'The agent sandbox feature is disabled on this cluster (spec.agentSandbox.enabled).',
+          );
+          return;
+        }
+      } catch (error) {
+        logger.error(error, 'Agent sandbox exec: reading the feature flag failed.');
+        deny(EXEC_DENIAL.INTERNAL_ERROR, 'The agent sandbox feature flag could not be read.');
+        return;
+      }
 
       // The caller id the token claims.
       const callerId = deps.getCallerId(token);
@@ -449,6 +475,13 @@ export function createDefaultAgentSandboxExecDeps(): AgentSandboxExecDeps {
     startExec: startMockExecSession,
     validateToken: token => tokenValidator.isMockTokenNotExpired(token),
     getCallerId: decodeExecCallerIdUnchecked,
+    isFeatureEnabled: async () => {
+      // The same gate the sibling mutation routes use, read with the
+      // service account's client so it works before the caller is known.
+      const { serverConfigApi } = getDevWorkspaceClient(getServiceAccountToken());
+      const cheCustomResource = await serverConfigApi.fetchCheCustomResource();
+      return serverConfigApi.isAgentSandboxEnabled(cheCustomResource);
+    },
     keepAliveIntervalMs: config.keepAliveIntervalMs,
   };
 }

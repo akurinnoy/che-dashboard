@@ -27,6 +27,7 @@ export const EXEC_DENIAL = {
   UNAUTHENTICATED: 'unauthenticated',
   ORIGIN_REJECTED: 'origin-rejected',
   SUBPROTOCOL_REJECTED: 'subprotocol-rejected',
+  AGENT_SANDBOX_DISABLED: 'agent-sandbox-disabled',
   INVALID_REQUEST: 'invalid-request',
   CLIENT_TARGET_REFUSED: 'client-target-refused',
   STILL_PROVISIONING: 'still-provisioning',

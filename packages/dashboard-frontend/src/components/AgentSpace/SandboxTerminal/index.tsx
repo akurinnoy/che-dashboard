@@ -112,6 +112,7 @@ const DENIAL_STATE: Record<ExecDenialCode, SandboxTerminalState> = {
   unauthenticated: 'closed',
   'origin-rejected': 'error',
   'subprotocol-rejected': 'error',
+  'agent-sandbox-disabled': 'unavailable',
   'invalid-request': 'error',
   'client-target-refused': 'error',
   'still-provisioning': 'provisioning',

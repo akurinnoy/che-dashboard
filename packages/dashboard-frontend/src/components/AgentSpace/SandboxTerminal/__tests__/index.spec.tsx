@@ -278,6 +278,7 @@ describe('SandboxTerminal', () => {
     ['still-provisioning', 'still provisioning'],
     ['forbidden', 'permission'],
     ['exec-webhook-unavailable', 'currently unavailable'],
+    ['agent-sandbox-disabled', 'currently unavailable'],
     ['sandbox-stopped', 'is stopped'],
     ['sandbox-not-found', 'was not found'],
     ['session-limit-reached', 'maximum number of terminal sessions'],
