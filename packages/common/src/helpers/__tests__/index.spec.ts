@@ -15,6 +15,7 @@ import helpers from '../';
 describe('Helpers', () => {
   it('should export helpers', () => {
     expect(helpers).toBeDefined();
+    expect(helpers.agentSandbox).toBeDefined();
     expect(helpers.errors).toBeDefined();
     expect(helpers.quantity).toBeDefined();
   });

@@ -770,6 +770,30 @@ describe('Agent Sandboxes Routes', () => {
       ]);
       expect(deleteSandbox).toHaveBeenCalledTimes(1);
       expect(deleteSandbox).toHaveBeenCalledWith(namespace, 'sandbox-1');
+      expect(patch.mock.invocationCallOrder[0]).toBeLessThan(
+        deleteSandbox.mock.invocationCallOrder[0],
+      );
+    });
+
+    test('delete with skipCleanup=true patches only the annotation on a sandbox without annotations', async () => {
+      getByName.mockResolvedValueOnce(patchSandbox);
+      const res = await app
+        .inject()
+        .delete(`${baseApiPath}/namespace/${namespace}/agent-sandboxes/sandbox-1?skipCleanup=true`);
+
+      expect(res.statusCode).toEqual(204);
+      expect(patch).toHaveBeenCalledTimes(1);
+      expect(patch).toHaveBeenCalledWith(namespace, 'sandbox-1', [
+        {
+          op: 'add',
+          path: '/metadata/annotations',
+          value: {
+            [AGENT_SANDBOX_SKIP_CLEANUP_ANNOTATION]: 'true',
+          },
+        },
+      ]);
+      expect(deleteSandbox).toHaveBeenCalledTimes(1);
+      expect(deleteSandbox).toHaveBeenCalledWith(namespace, 'sandbox-1');
     });
 
     test('delete returns a 400 for a skipCleanup value other than the literal "true"', async () => {
