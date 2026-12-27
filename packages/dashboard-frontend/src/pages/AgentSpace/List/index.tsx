@@ -208,6 +208,7 @@ export class AgentSpaceList extends React.PureComponent<Props, State> {
     }
 
     const agentName = pendingDevworkspace.metadata.name;
+    const agentUid = pendingDevworkspace.metadata.uid;
     this.setState({ isActionPending: true });
     const request =
       pendingAction === 'start'
@@ -218,25 +219,38 @@ export class AgentSpaceList extends React.PureComponent<Props, State> {
         if (this.isUnmounted) {
           return;
         }
-        this.setState(prevState => ({
-          agents: prevState.agents.map(agent =>
+        this.setState(prevState => {
+          const agents = prevState.agents.map(agent =>
             agent.metadata.name === updated.metadata.name ? updated : agent,
-          ),
-          pendingAction: undefined,
-          pendingDevworkspace: undefined,
-          isActionPending: false,
-          error: undefined,
-        }));
+          );
+          if (prevState.pendingDevworkspace?.metadata.uid !== agentUid) {
+            return { ...prevState, agents };
+          }
+          return {
+            ...prevState,
+            agents,
+            pendingAction: undefined,
+            pendingDevworkspace: undefined,
+            isActionPending: false,
+            error: undefined,
+          };
+        });
       })
       .catch(e => {
         if (this.isUnmounted) {
           return;
         }
-        this.setState({
-          pendingAction: undefined,
-          pendingDevworkspace: undefined,
-          isActionPending: false,
-          error: helpers.errors.getMessage(e),
+        this.setState(prevState => {
+          if (prevState.pendingDevworkspace?.metadata.uid !== agentUid) {
+            return prevState;
+          }
+          return {
+            ...prevState,
+            pendingAction: undefined,
+            pendingDevworkspace: undefined,
+            isActionPending: false,
+            error: helpers.errors.getMessage(e),
+          };
         });
       });
   }
@@ -259,7 +273,9 @@ export class AgentSpaceList extends React.PureComponent<Props, State> {
    * success the row is dropped from the local state — the removal is
    * idempotent, so a watch DELETED event landing afterwards is harmless. On
    * failure the row stays and the modal stays open with the error, ready for
-   * another user-driven confirmation.
+   * another user-driven confirmation. The resolution handlers patch the modal
+   * state only while the pending devworkspace uid is unchanged, so a promise
+   * settling after a cancel cannot close or fail another agent's modal.
    */
   private confirmDelete(skipCleanup: boolean): void {
     const { defaultNamespace } = this.props;
@@ -276,18 +292,34 @@ export class AgentSpaceList extends React.PureComponent<Props, State> {
         if (this.isUnmounted) {
           return;
         }
-        this.setState(prevState => ({
-          agents: prevState.agents.filter(agent => agent.metadata.uid !== agentUid),
-          pendingDeleteDevworkspace: undefined,
-          isDeletePending: false,
-          deleteError: undefined,
-        }));
+        this.setState(prevState => {
+          const agents = prevState.agents.filter(agent => agent.metadata.uid !== agentUid);
+          if (prevState.pendingDeleteDevworkspace?.metadata.uid !== agentUid) {
+            return { ...prevState, agents };
+          }
+          return {
+            ...prevState,
+            agents,
+            pendingDeleteDevworkspace: undefined,
+            isDeletePending: false,
+            deleteError: undefined,
+          };
+        });
       })
       .catch(e => {
         if (this.isUnmounted) {
           return;
         }
-        this.setState({ isDeletePending: false, deleteError: helpers.errors.getMessage(e) });
+        this.setState(prevState => {
+          if (prevState.pendingDeleteDevworkspace?.metadata.uid !== agentUid) {
+            return prevState;
+          }
+          return {
+            ...prevState,
+            isDeletePending: false,
+            deleteError: helpers.errors.getMessage(e),
+          };
+        });
       });
   }
 

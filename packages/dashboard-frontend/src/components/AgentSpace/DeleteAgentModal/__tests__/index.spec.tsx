@@ -83,6 +83,12 @@ describe('DeleteAgentModal', () => {
     expect(mockOnDelete).toHaveBeenCalledWith(false);
   });
 
+  test('renders the Delete button with the danger variant like the other destructive confirmations', () => {
+    renderComponent(buildStoppedDevWorkspace(), false, undefined);
+
+    expect(screen.getByRole('button', { name: 'Delete' })).toHaveClass('pf-m-danger');
+  });
+
   test('disables the Delete button while the delete is pending', () => {
     renderComponent(buildStoppedDevWorkspace(), true, undefined);
 

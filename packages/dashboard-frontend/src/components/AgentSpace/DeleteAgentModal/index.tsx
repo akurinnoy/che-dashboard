@@ -15,6 +15,7 @@ import {
   Alert,
   AlertVariant,
   Button,
+  ButtonVariant,
   Checkbox,
   Modal,
   ModalBody,
@@ -72,7 +73,7 @@ const DeleteAgentModal: React.FunctionComponent<Props> = ({
       onClose={onCancel}
       elementToFocus="[data-pf-initial-focus]"
     >
-      <ModalHeader title={title} />
+      <ModalHeader title={title} titleIconVariant="warning" />
       <ModalBody>
         <p data-pf-initial-focus tabIndex={-1} style={{ outline: 'none' }}>
           {isRunning
@@ -96,7 +97,11 @@ const DeleteAgentModal: React.FunctionComponent<Props> = ({
         ) : null}
       </ModalBody>
       <ModalFooter>
-        <Button isDisabled={isPending} onClick={() => onDelete(skipCleanup)}>
+        <Button
+          variant={ButtonVariant.danger}
+          isDisabled={isPending}
+          onClick={() => onDelete(skipCleanup)}
+        >
           Delete
         </Button>
         <Button variant="link" onClick={onCancel}>

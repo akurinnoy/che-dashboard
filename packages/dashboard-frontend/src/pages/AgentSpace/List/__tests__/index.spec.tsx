@@ -45,6 +45,8 @@ jest.mock('@/services/agentSpace/agentSandboxesWatch', () => ({
 
 describe('AgentSpaceList', () => {
   const namespace = 'user-che';
+  const secondAgentName = 'agent-sandbox-efgh5678';
+  const secondAgentUid = 'test-uid-efgh5678';
   const defaultNamespaces: che.KubernetesNamespace[] = [
     { name: namespace, attributes: { default: 'true', phase: 'Active' } },
   ];
@@ -368,6 +370,13 @@ describe('AgentSpaceList', () => {
     expect(screen.getByText('Running')).toBeInTheDocument();
     expect(screen.queryByText('Stopped')).toBeNull();
     expect(listAgentSandboxes).toHaveBeenCalledTimes(1);
+
+    // the failed attempt must not leave Confirm disabled when the dialog reopens
+    fireEvent.click(kebab());
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Stop' }));
+
+    const reopenedDialog = screen.getByRole('dialog', { name: 'Stop agent?' });
+    expect(within(reopenedDialog).getByRole('button', { name: 'Confirm' })).toBeEnabled();
   });
 
   it('should show the failure in the alert and keep the agent stopped when the start confirmation fails', async () => {
@@ -623,6 +632,117 @@ describe('AgentSpaceList', () => {
     expect(screen.getByText('Stopped')).toBeInTheDocument();
   });
 
+  it('should keep another agent delete modal open when a canceled delete resolves late', async () => {
+    jest
+      .mocked(listAgentSandboxes)
+      .mockResolvedValue([buildStoppedListEntry(), buildSecondStoppedListEntry()]);
+    let resolveDelete!: () => void;
+    jest
+      .mocked(deleteAgentSandbox)
+      .mockImplementation((_namespace, agentName) =>
+        agentName === 'agent-sandbox-abcd1234'
+          ? new Promise<void>(resolve => (resolveDelete = resolve))
+          : Promise.resolve(),
+      );
+
+    renderComponent(true);
+
+    await waitFor(() => expect(screen.getByRole('grid')).toBeInTheDocument());
+
+    // start the first agent delete and cancel it while it is in flight
+    const firstKebab = () => buildKebabToggle('agent-sandbox-abcd1234');
+    fireEvent.click(firstKebab());
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+    const firstDialog = screen.getByRole('dialog', { name: 'Delete agent?' });
+    fireEvent.click(within(firstDialog).getByRole('button', { name: 'Delete' }));
+    await waitFor(() =>
+      expect(deleteAgentSandbox).toHaveBeenCalledWith(namespace, 'agent-sandbox-abcd1234', false),
+    );
+    fireEvent.click(within(firstDialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    // open the second agent delete modal before the stale promise settles
+    fireEvent.click(buildKebabToggle(secondAgentName));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+    expect(
+      within(screen.getByRole('dialog', { name: 'Delete agent?' })).getByText(
+        new RegExp(secondAgentName),
+      ),
+    ).toBeInTheDocument();
+
+    await act(async () => {
+      resolveDelete();
+    });
+
+    const secondDialog = screen.getByRole('dialog', { name: 'Delete agent?' });
+    expect(within(secondDialog).getByText(new RegExp(secondAgentName))).toBeInTheDocument();
+    expect(screen.queryByTestId('agent-delete-error')).toBeNull();
+    // the first agent row is still gone because its delete did succeed
+    expect(screen.queryByRole('row', { name: /agent-sandbox-abcd1234/, hidden: true })).toBeNull();
+    expect(
+      screen.getByRole('row', { name: new RegExp(secondAgentName), hidden: true }),
+    ).toBeInTheDocument();
+  });
+
+  it('should keep another agent delete modal open when a canceled delete rejects late', async () => {
+    jest
+      .mocked(listAgentSandboxes)
+      .mockResolvedValue([buildStoppedListEntry(), buildSecondStoppedListEntry()]);
+    let rejectDelete!: (reason: Error) => void;
+    jest
+      .mocked(deleteAgentSandbox)
+      .mockImplementation((_namespace, agentName) =>
+        agentName === 'agent-sandbox-abcd1234'
+          ? new Promise<void>((_resolve, reject) => (rejectDelete = reject))
+          : Promise.resolve(),
+      );
+
+    renderComponent(true);
+
+    await waitFor(() => expect(screen.getByRole('grid')).toBeInTheDocument());
+
+    // start the first agent delete and cancel it while it is in flight
+    const firstKebab = () => buildKebabToggle('agent-sandbox-abcd1234');
+    fireEvent.click(firstKebab());
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+    const firstDialog = screen.getByRole('dialog', { name: 'Delete agent?' });
+    fireEvent.click(within(firstDialog).getByRole('button', { name: 'Delete' }));
+    await waitFor(() =>
+      expect(deleteAgentSandbox).toHaveBeenCalledWith(namespace, 'agent-sandbox-abcd1234', false),
+    );
+    fireEvent.click(within(firstDialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    // open the second agent delete modal before the stale promise rejects
+    fireEvent.click(buildKebabToggle(secondAgentName));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+    expect(
+      within(screen.getByRole('dialog', { name: 'Delete agent?' })).getByText(
+        new RegExp(secondAgentName),
+      ),
+    ).toBeInTheDocument();
+
+    await act(async () => {
+      rejectDelete(
+        new Error(
+          "Failed to delete the agent sandbox 'agent-sandbox-abcd1234'. The gateway is unreachable.",
+        ),
+      );
+    });
+
+    const secondDialog = screen.getByRole('dialog', { name: 'Delete agent?' });
+    expect(within(secondDialog).getByText(new RegExp(secondAgentName))).toBeInTheDocument();
+    expect(screen.queryByTestId('agent-delete-error')).toBeNull();
+    expect(within(secondDialog).queryByText(/agent-sandbox-abcd1234/)).not.toBeInTheDocument();
+    // both rows are untouched: the first delete failed, the second was never confirmed
+    expect(
+      screen.getByRole('row', { name: /agent-sandbox-abcd1234/, hidden: true }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('row', { name: new RegExp(secondAgentName), hidden: true }),
+    ).toBeInTheDocument();
+  });
+
   function buildKebabToggle(agentName: string): HTMLButtonElement {
     const row = screen.getByRole('row', { name: new RegExp(agentName) });
     return within(row).getByRole('button', { name: `Actions for ${agentName}` });
@@ -639,19 +759,32 @@ describe('AgentSpaceList', () => {
     };
   }
 
-  function buildStoppedDevWorkspace(): devfileApi.DevWorkspace {
+  function buildSecondStoppedListEntry(): AgentSandboxListEntry {
     return {
-      ...buildDevWorkspace(),
+      devWorkspace: buildStoppedDevWorkspace(secondAgentName, secondAgentUid),
+      status: { status: AgentSandboxStatus.STOPPED },
+    };
+  }
+
+  function buildStoppedDevWorkspace(
+    agentName = 'agent-sandbox-abcd1234',
+    agentUid = 'test-uid',
+  ): devfileApi.DevWorkspace {
+    return {
+      ...buildDevWorkspace(agentName, agentUid),
       spec: { started: false, template: { components: [] } },
       status: { phase: 'Stopped', devworkspaceId: 'test-devworkspace-id' },
     } as devfileApi.DevWorkspace;
   }
 
-  function buildDevWorkspace(): devfileApi.DevWorkspace {
+  function buildDevWorkspace(
+    agentName = 'agent-sandbox-abcd1234',
+    agentUid = 'test-uid',
+  ): devfileApi.DevWorkspace {
     return {
       apiVersion: 'workspace.devfile.io/v1alpha2',
       kind: 'DevWorkspace',
-      metadata: { name: 'agent-sandbox-abcd1234', namespace, uid: 'test-uid' },
+      metadata: { name: agentName, namespace, uid: agentUid },
       spec: { started: true, template: { components: [] } },
       status: { phase: 'Running', devworkspaceId: 'test-devworkspace-id' },
     } as devfileApi.DevWorkspace;
