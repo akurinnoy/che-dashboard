@@ -172,6 +172,9 @@ describe('AgentSpaceList', () => {
 
     await waitFor(() => expect(screen.getByRole('grid')).toBeInTheDocument());
     expect(screen.getByRole('grid')).toHaveAttribute('aria-label', 'Agents');
+    expect(
+      screen.getByRole('button', { name: buildDevWorkspace().metadata.name }),
+    ).toBeInTheDocument();
     expect(screen.queryByTestId('agents-list-loading')).toBeNull();
     expect(screen.queryByTestId('agents-list-error')).toBeNull();
   });

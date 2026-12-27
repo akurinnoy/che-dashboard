@@ -20,11 +20,11 @@ import {
   Spinner,
   Title,
 } from '@patternfly/react-core';
-import { Table } from '@patternfly/react-table';
 import React from 'react';
 import { connect, ConnectedProps } from 'react-redux';
 import { NavigateFunction } from 'react-router-dom';
 
+import AgentsTable, { AgentsTableRowActions } from '@/components/AgentSpace/AgentsTable';
 import Head from '@/components/Head';
 import { ROUTE } from '@/Routes';
 import {
@@ -59,6 +59,16 @@ export class AgentSpaceList extends React.PureComponent<Props, State> {
   private isUnmounted = false;
   /** Whether the watch already delivered a live update; once true, the initial fetch result is stale and ignored. */
   private watchDeliveredUpdate = false;
+  /**
+   * Placeholder row actions: the start, stop, delete, and open behavior is
+   * wired in follow-up changes; the stubs keep the table renderable meanwhile.
+   */
+  private readonly stubActions: AgentsTableRowActions = {
+    onStart: () => undefined,
+    onStop: () => undefined,
+    onDelete: () => undefined,
+    onOpen: () => undefined,
+  };
 
   public componentDidMount(): void {
     if (!this.props.agentSandboxEnabled) {
@@ -153,7 +163,7 @@ export class AgentSpaceList extends React.PureComponent<Props, State> {
               </Button>
             </EmptyState>
           ) : (
-            <Table aria-label="Agents" variant="compact" />
+            <AgentsTable devworkspaces={agents} actions={this.stubActions} />
           )}
         </PageSection>
       </>
