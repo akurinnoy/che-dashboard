@@ -32,7 +32,7 @@ export type Props = {
   actions: AgentsTableRowActions;
 };
 
-const EMPTY_VALUE = '—';
+export const EMPTY_VALUE = '—';
 
 const COLUMNS = ['Agent', 'Status', 'Repository', 'Harness', 'Age'];
 

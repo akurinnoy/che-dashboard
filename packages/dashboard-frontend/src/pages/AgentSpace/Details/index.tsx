@@ -33,6 +33,7 @@ import { NavigateFunction } from 'react-router-dom';
 
 import AgentActionModals from '@/components/AgentSpace/AgentActionModals';
 import {
+  EMPTY_VALUE,
   getProviderName,
   getRepositoryUrl,
   getStatusLabelProps,
@@ -74,8 +75,6 @@ const AGENT_DETAILS_TAB_TITLES: Record<AgentDetailsTab, string> = {
   agent: 'Agent',
   terminal: 'Terminal',
 };
-
-const EMPTY_VALUE = '—';
 
 type Props = {
   navigate: NavigateFunction;
@@ -319,6 +318,8 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
 
     const { devworkspace, error, activeTabKey } = this.state;
     const status = getAgentStatus(devworkspace, undefined);
+    const isStaleNamespace =
+      Boolean(this.props.defaultNamespace) && this.props.namespace !== this.props.defaultNamespace;
 
     return (
       <>
@@ -329,7 +330,7 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
             {status.label}
           </Label>
           {status.reason ? <div data-testid="agent-status-reason">{status.reason}</div> : null}
-          {this.props.namespace !== this.props.defaultNamespace ? (
+          {isStaleNamespace ? (
             <Alert
               data-testid="agent-details-stale"
               isInline
@@ -341,13 +342,25 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
             <Alert data-testid="agent-details-error" variant={AlertVariant.danger} title={error} />
           ) : null}
           <div>
-            <Button variant="secondary" onClick={() => this.requestAction('start')}>
+            <Button
+              variant="secondary"
+              isDisabled={!devworkspace}
+              onClick={() => this.requestAction('start')}
+            >
               Start
             </Button>{' '}
-            <Button variant="secondary" onClick={() => this.requestAction('stop')}>
+            <Button
+              variant="secondary"
+              isDisabled={!devworkspace}
+              onClick={() => this.requestAction('stop')}
+            >
               Stop
             </Button>{' '}
-            <Button variant="danger" onClick={() => this.requestDelete()}>
+            <Button
+              variant="danger"
+              isDisabled={!devworkspace}
+              onClick={() => this.requestDelete()}
+            >
               Delete
             </Button>
           </div>

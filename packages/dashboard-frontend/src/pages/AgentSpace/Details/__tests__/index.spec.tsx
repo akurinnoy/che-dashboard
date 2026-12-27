@@ -161,9 +161,13 @@ describe('AgentSpaceDetails', () => {
 
     const descriptionList = screen.getByText('Repository').closest('dl');
     expect(descriptionList).toBeTruthy();
-    expect(within(descriptionList as HTMLElement).getAllByText('—').length).toBeGreaterThanOrEqual(
-      2,
-    );
+    const list = within(descriptionList as HTMLElement);
+    expect(list.getAllByText('—')).toHaveLength(4);
+    for (const term of ['Repository', 'Harness', 'Image digest', 'Creation time']) {
+      const group = list.getByText(term).closest('div');
+      expect(group).toBeTruthy();
+      expect(within(group as HTMLElement).getByText('—')).toBeInTheDocument();
+    }
   });
 
   it('should switch to the tab locations of the Events, Agent, and Terminal placeholders without extra api calls', async () => {
@@ -246,6 +250,35 @@ describe('AgentSpaceDetails', () => {
     expect(screen.getByTestId('agent-details-error')).toHaveTextContent(
       'Failed to fetch the agent sandbox.',
     );
+    expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
+  });
+
+  it('should disable the action buttons until the sandbox is loaded and enable them after', async () => {
+    let resolveFetch: (devworkspace: devfileApi.DevWorkspace) => void = () => undefined;
+    jest.mocked(getAgentSandbox).mockReturnValue(
+      new Promise<devfileApi.DevWorkspace>(resolve => {
+        resolveFetch = resolve;
+      }),
+    );
+
+    renderComponent(true);
+
+    expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
+
+    await act(async () => {
+      resolveFetch(buildDevWorkspace());
+    });
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running'),
+    );
+    expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeEnabled();
   });
 
   it('should ignore the fetch result when the watch already delivered an update', async () => {
@@ -327,6 +360,15 @@ describe('AgentSpaceDetails', () => {
     await waitFor(() =>
       expect(screen.getByTestId('agent-details-stale')).toHaveTextContent(/live updates/i),
     );
+  });
+
+  it('should not warn about stale content before the default namespace is known', async () => {
+    renderComponent(true, navigateMock, namespace, undefined, false);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running'),
+    );
+    expect(screen.queryByTestId('agent-details-stale')).toBeNull();
   });
 
   it('should stop the agent after confirmation and update the badge without a reload', async () => {
@@ -569,11 +611,13 @@ describe('AgentSpaceDetails', () => {
     navigate: NavigateFunction = navigateMock,
     componentNamespace: string = namespace,
     tabId: string | undefined = undefined,
+    seedDefaultNamespace: boolean = true,
   ): ReturnType<typeof render> {
-    const store = new MockStoreBuilder()
-      .withClusterConfig({ agentSandboxEnabled })
-      .withInfrastructureNamespace(defaultNamespaces)
-      .build();
+    const storeBuilder = new MockStoreBuilder().withClusterConfig({ agentSandboxEnabled });
+    if (seedDefaultNamespace) {
+      storeBuilder.withInfrastructureNamespace(defaultNamespaces);
+    }
+    const store = storeBuilder.build();
     return render(
       <Provider store={store}>
         <AgentSpaceDetails
