@@ -80,6 +80,16 @@ export function buildAgentSpaceDetailsLocation(namespace: string, agentName: str
   );
 }
 
+export function buildAgentSpaceDetailsTabLocation(
+  namespace: string,
+  agentName: string,
+  tabId: string,
+): string {
+  return ROUTE.AGENT_SPACE_DETAILS_TAB.replace(':namespace', namespace)
+    .replace(':agentName', agentName)
+    .replace(':tabId', tabId);
+}
+
 export function buildDetailsLocation(
   ...args:
     | [namespace: string, workspaceName: string, pageTab?: WorkspaceDetailsTab]

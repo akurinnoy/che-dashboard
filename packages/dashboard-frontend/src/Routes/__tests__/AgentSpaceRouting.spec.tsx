@@ -52,6 +52,15 @@ describe('Agent Space routing', () => {
 
       expect(screen.queryByTestId('fallback-spinner')).not.toBeInTheDocument();
     });
+
+    it('should route "/agents/:namespace/:agentName/:tabId" to the Agent Details page', async () => {
+      const store = new MockStoreBuilder().withClusterConfig({ agentSandboxEnabled: true }).build();
+      render(getComponent('/agents/user-namespace/agent-sandbox-abcd1234/overview', store));
+
+      await waitFor(() => expect(screen.getByTestId('agent-details-container')).toBeTruthy());
+
+      expect(screen.queryByTestId('fallback-spinner')).not.toBeInTheDocument();
+    });
   });
 
   describe('agent sandbox disabled', () => {

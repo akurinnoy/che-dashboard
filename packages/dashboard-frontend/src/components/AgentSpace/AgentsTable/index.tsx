@@ -36,7 +36,7 @@ const EMPTY_VALUE = '—';
 
 const COLUMNS = ['Agent', 'Status', 'Repository', 'Harness', 'Age'];
 
-function getStatusLabelProps(status: AgentStatus): Pick<LabelProps, 'status' | 'color'> {
+export function getStatusLabelProps(status: AgentStatus): Pick<LabelProps, 'status' | 'color'> {
   switch (status) {
     case 'Running':
       return { status: 'success' };
@@ -54,7 +54,7 @@ function getStatusLabelProps(status: AgentStatus): Pick<LabelProps, 'status' | '
  * remote of the first template project, mirroring how the backend builder
  * stores it. An empty /sandbox agent has no projects.
  */
-function getRepositoryUrl(devworkspace: devfileApi.DevWorkspace): string {
+export function getRepositoryUrl(devworkspace: devfileApi.DevWorkspace): string {
   const project = devworkspace.spec?.template.projects?.[0];
   const repositoryUrl = project?.git?.remotes?.origin;
   return typeof repositoryUrl === 'string' && repositoryUrl !== '' ? repositoryUrl : EMPTY_VALUE;
@@ -65,7 +65,7 @@ function getRepositoryUrl(devworkspace: devfileApi.DevWorkspace): string {
  * backend builder in the template attributes. Anything but a non-blank
  * string — including a missing attribute — renders as an empty value.
  */
-function getProviderName(devworkspace: devfileApi.DevWorkspace): string {
+export function getProviderName(devworkspace: devfileApi.DevWorkspace): string {
   const provider = devworkspace.spec?.template.attributes?.[AGENT_SANDBOX_PROVIDER_ATTRIBUTE];
   return typeof provider === 'string' && provider !== '' ? provider : EMPTY_VALUE;
 }

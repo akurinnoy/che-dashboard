@@ -10,7 +10,12 @@
  *   Red Hat, Inc. - initial API and implementation
  */
 
-import { act, render, screen, waitFor } from '@testing-library/react';
+import {
+  AGENT_SANDBOX_PROVIDER_ATTRIBUTE,
+  AGENT_SANDBOX_WORKLOAD_KIND,
+  AGENT_SANDBOX_WORKLOAD_KIND_ATTRIBUTE,
+} from '@eclipse-che/common';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import React from 'react';
 import { Provider } from 'react-redux';
 import { NavigateFunction } from 'react-router-dom';
@@ -18,12 +23,22 @@ import { NavigateFunction } from 'react-router-dom';
 import AgentSpaceDetails from '@/pages/AgentSpace/Details';
 import { ROUTE } from '@/Routes';
 import { subscribeAgentSandboxWatch } from '@/services/agentSpace/agentSandboxWatch';
-import { getAgentSandbox } from '@/services/backend-client/agentSandboxApi';
+import {
+  deleteAgentSandbox,
+  getAgentSandbox,
+  startAgentSandbox,
+  stopAgentSandbox,
+} from '@/services/backend-client/agentSandboxApi';
 import devfileApi from '@/services/devfileApi';
+import { getFormattedDate } from '@/services/helpers/dates';
+import { che } from '@/services/models';
 import { MockStoreBuilder } from '@/store/__mocks__/mockStore';
 
 jest.mock('@/services/backend-client/agentSandboxApi', () => ({
+  deleteAgentSandbox: jest.fn(),
   getAgentSandbox: jest.fn(),
+  startAgentSandbox: jest.fn(),
+  stopAgentSandbox: jest.fn(),
 }));
 
 const unsubscribeMock = jest.fn();
@@ -35,21 +50,33 @@ jest.mock('@/services/agentSpace/agentSandboxWatch', () => ({
 describe('AgentSpaceDetails', () => {
   const namespace = 'user-che';
   const agentName = 'agent-sandbox';
+  const creationTimestamp = '2026-12-01T10:00:00.000Z';
+  const expectedCreationTime = getFormattedDate(new Date(creationTimestamp).getTime());
+  const repositoryUrl = 'https://github.com/example/repo.git';
+  const providerName = 'antigravity';
+  const image = 'quay.io/rh-agent/agent-sandbox@sha256:abc123';
+  const defaultNamespaces: che.KubernetesNamespace[] = [
+    { name: namespace, attributes: { default: 'true', phase: 'Active' } },
+  ];
+
+  const navigateMock = jest.fn();
 
   beforeEach(() => {
+    navigateMock.mockClear();
     jest.mocked(subscribeAgentSandboxWatch).mockClear();
     jest.mocked(subscribeAgentSandboxWatch).mockReturnValue({ unsubscribe: unsubscribeMock });
     unsubscribeMock.mockClear();
     jest.mocked(getAgentSandbox).mockReset();
-    jest.mocked(getAgentSandbox).mockResolvedValue(buildDevWorkspace('Running'));
+    jest.mocked(getAgentSandbox).mockResolvedValue(buildDevWorkspace());
+    jest.mocked(startAgentSandbox).mockReset();
+    jest.mocked(stopAgentSandbox).mockReset();
+    jest.mocked(deleteAgentSandbox).mockReset();
   });
 
   it('should navigate home and neither watch nor fetch when the feature flag is off', () => {
-    const navigate = jest.fn();
+    renderComponent(false, navigateMock);
 
-    renderComponent(false, navigate);
-
-    expect(navigate).toHaveBeenCalledWith(ROUTE.HOME);
+    expect(navigateMock).toHaveBeenCalledWith(ROUTE.HOME);
     expect(subscribeAgentSandboxWatch).not.toHaveBeenCalled();
     expect(getAgentSandbox).not.toHaveBeenCalled();
     expect(unsubscribeMock).not.toHaveBeenCalled();
@@ -63,27 +90,142 @@ describe('AgentSpaceDetails', () => {
       namespace,
       agentName,
       expect.any(Function),
+      expect.any(Function),
     );
     expect(getAgentSandbox).toHaveBeenCalledTimes(1);
     expect(getAgentSandbox).toHaveBeenCalledWith(namespace, agentName);
+    expect(screen.queryByTestId('agent-details-stale')).toBeNull();
+  });
+
+  it('should render the compact header with the mapped status badge after a successful fetch', async () => {
+    renderComponent(true);
 
     await waitFor(() =>
-      expect(screen.getByTestId('agent-details-status')).toHaveTextContent('Running'),
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running'),
     );
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(agentName);
+    expect(screen.queryByTestId('agent-status-reason')).toBeNull();
+  });
+
+  it('should show the failure reason under the badge when the status has a reason', async () => {
+    jest.mocked(getAgentSandbox).mockResolvedValue(buildFailedDevWorkspace());
+
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Failed'),
+    );
+    expect(screen.getByTestId('agent-status-reason')).toHaveTextContent(
+      'The agent sandbox did not become ready in time and the start timed out. Start the agent again or contact the administrator.',
+    );
+  });
+
+  it('should render the four tabs with Overview active by default', async () => {
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running'),
+    );
+
+    expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'Events' })).toHaveAttribute('aria-selected', 'false');
+    expect(screen.getByRole('tab', { name: 'Agent' })).toHaveAttribute('aria-selected', 'false');
+    expect(screen.getByRole('tab', { name: 'Terminal' })).toHaveAttribute('aria-selected', 'false');
+  });
+
+  it('should render the read-only overview entries', async () => {
+    renderComponent(true);
+
+    await waitFor(() => expect(screen.getByText(repositoryUrl)).toBeInTheDocument());
+
+    expect(screen.getByText('Repository')).toBeInTheDocument();
+    expect(screen.getByText('Harness')).toBeInTheDocument();
+    expect(screen.getByText('Sandbox name')).toBeInTheDocument();
+    expect(screen.getByText('Image digest')).toBeInTheDocument();
+    expect(screen.getByText('Policy')).toBeInTheDocument();
+    expect(screen.getByText('Creation time')).toBeInTheDocument();
+    expect(screen.getByText(providerName)).toBeInTheDocument();
+    expect(screen.getAllByText(agentName)).toHaveLength(2);
+    expect(screen.getByText(image)).toBeInTheDocument();
+    expect(screen.getByText('Default')).toBeInTheDocument();
+    expect(screen.getByText(/admin-owned/)).toBeInTheDocument();
+    expect(screen.getByText(expectedCreationTime)).toBeInTheDocument();
+  });
+
+  it('should render the fallback dash for a missing overview value', async () => {
+    jest.mocked(getAgentSandbox).mockResolvedValue(buildEmptySandboxDevWorkspace());
+
+    renderComponent(true);
+
+    await waitFor(() => expect(screen.getByText(/Sandbox name/)).toBeInTheDocument());
+
+    const descriptionList = screen.getByText('Repository').closest('dl');
+    expect(descriptionList).toBeTruthy();
+    expect(within(descriptionList as HTMLElement).getAllByText('—').length).toBeGreaterThanOrEqual(
+      2,
+    );
+  });
+
+  it('should switch to the tab locations of the Events, Agent, and Terminal placeholders without extra api calls', async () => {
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running'),
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Events' }));
+    expect(navigateMock).toHaveBeenCalledWith(`/agents/${namespace}/${agentName}/events`);
+    expect(screen.getByTestId('agent-events-placeholder')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Agent' }));
+    expect(navigateMock).toHaveBeenCalledWith(`/agents/${namespace}/${agentName}/agent`);
+    expect(screen.getByTestId('agent-tab-placeholder')).toHaveTextContent(
+      'Available in a future update.',
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Terminal' }));
+    expect(navigateMock).toHaveBeenCalledWith(`/agents/${namespace}/${agentName}/terminal`);
+    expect(screen.getByTestId('terminal-tab-placeholder')).toHaveTextContent(
+      'Available in a future update.',
+    );
+
+    expect(getAgentSandbox).toHaveBeenCalledTimes(1);
+  });
+
+  it('should prefer the route tab id over the default tab', async () => {
+    renderComponent(true, navigateMock, namespace, 'terminal');
+
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: 'Terminal' })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      ),
+    );
+    expect(screen.getByTestId('terminal-tab-placeholder')).toBeInTheDocument();
+  });
+
+  it('should fall back to the Overview tab for an unknown route tab id', async () => {
+    renderComponent(true, navigateMock, namespace, 'unknown-tab');
+
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      ),
+    );
   });
 
   it('should show the live status delivered by the watch', async () => {
-    jest.mocked(getAgentSandbox).mockResolvedValue(buildDevWorkspace('Starting'));
+    jest.mocked(getAgentSandbox).mockResolvedValue(buildStoppedDevWorkspace());
     renderComponent(true);
 
     const watchCallback = jest.mocked(subscribeAgentSandboxWatch).mock.calls[0][2];
     act(() => {
-      watchCallback(buildDevWorkspace('Running'));
+      watchCallback(buildDevWorkspace());
     });
 
     await waitFor(() =>
-      expect(screen.getByTestId('agent-details-status')).toHaveTextContent('Running'),
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running'),
     );
   });
 
@@ -104,7 +246,6 @@ describe('AgentSpaceDetails', () => {
     expect(screen.getByTestId('agent-details-error')).toHaveTextContent(
       'Failed to fetch the agent sandbox.',
     );
-    expect(screen.queryByTestId('agent-details-status')).toBeNull();
   });
 
   it('should ignore the fetch result when the watch already delivered an update', async () => {
@@ -119,18 +260,18 @@ describe('AgentSpaceDetails', () => {
 
     const watchCallback = jest.mocked(subscribeAgentSandboxWatch).mock.calls[0][2];
     act(() => {
-      watchCallback(buildDevWorkspace('Running'));
+      watchCallback(buildDevWorkspace());
     });
 
     await waitFor(() =>
-      expect(screen.getByTestId('agent-details-status')).toHaveTextContent('Running'),
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running'),
     );
 
     await act(async () => {
-      resolveFetch(buildDevWorkspace('Stopped'));
+      resolveFetch(buildStoppedDevWorkspace());
     });
 
-    expect(screen.getByTestId('agent-details-status')).toHaveTextContent('Running');
+    expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running');
   });
 
   it('should replace the fetch error with the status when the watch delivers an update', async () => {
@@ -142,33 +283,305 @@ describe('AgentSpaceDetails', () => {
 
     const watchCallback = jest.mocked(subscribeAgentSandboxWatch).mock.calls[0][2];
     act(() => {
-      watchCallback(buildDevWorkspace('Running'));
+      watchCallback(buildDevWorkspace());
     });
 
     await waitFor(() =>
-      expect(screen.getByTestId('agent-details-status')).toHaveTextContent('Running'),
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running'),
     );
     expect(screen.queryByTestId('agent-details-error')).toBeNull();
   });
 
-  function buildDevWorkspace(phase: string): devfileApi.DevWorkspace {
+  it('should show the tombstone state and stop rendering the details when the watch reports the deletion', async () => {
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running'),
+    );
+
+    const watchDeletedCallback = jest.mocked(subscribeAgentSandboxWatch).mock.calls[0][3];
+    act(() => {
+      watchDeletedCallback(buildDevWorkspace());
+    });
+
+    await waitFor(() => expect(screen.getByTestId('agent-details-deleted')).toBeInTheDocument());
+    expect(screen.getByTestId('agent-details-deleted')).toHaveTextContent(agentName);
+    expect(screen.queryByTestId('agent-details-status-badge')).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'Overview' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /back to agents/i }));
+    expect(navigateMock).toHaveBeenCalledWith(ROUTE.AGENT_SPACE_LIST);
+  });
+
+  it('should warn about stale content when the route namespace is not the default one', async () => {
+    renderComponent(true, navigateMock, 'other-ns');
+
+    expect(getAgentSandbox).toHaveBeenCalledWith('other-ns', agentName);
+    expect(subscribeAgentSandboxWatch).toHaveBeenCalledWith(
+      'other-ns',
+      agentName,
+      expect.any(Function),
+      expect.any(Function),
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-stale')).toHaveTextContent(/live updates/i),
+    );
+  });
+
+  it('should stop the agent after confirmation and update the badge without a reload', async () => {
+    jest.mocked(stopAgentSandbox).mockResolvedValue(buildStoppedDevWorkspace());
+
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running'),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+    const dialog = screen.getByRole('dialog', { name: 'Stop agent?' });
+    expect(within(dialog).getByText(new RegExp(agentName))).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm' }));
+
+    await waitFor(() => expect(stopAgentSandbox).toHaveBeenCalledWith(namespace, agentName));
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Stopped'),
+    );
+    expect(getAgentSandbox).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('should start the agent after confirmation and update the badge without a reload', async () => {
+    jest.mocked(getAgentSandbox).mockResolvedValue(buildStoppedDevWorkspace());
+    jest.mocked(startAgentSandbox).mockResolvedValue(buildDevWorkspace());
+
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Stopped'),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    const dialog = screen.getByRole('dialog', { name: 'Start agent?' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm' }));
+
+    await waitFor(() => expect(startAgentSandbox).toHaveBeenCalledWith(namespace, agentName));
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running'),
+    );
+    expect(getAgentSandbox).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('should show the failure in the alert and keep the page when the stop confirmation fails', async () => {
+    jest
+      .mocked(stopAgentSandbox)
+      .mockRejectedValue(new Error(`Failed to stop the agent sandbox '${agentName}'. boom`));
+
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running'),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+    const dialog = screen.getByRole('dialog', { name: 'Stop agent?' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm' }));
+
+    await waitFor(() => expect(stopAgentSandbox).toHaveBeenCalledWith(namespace, agentName));
+    await waitFor(() => expect(screen.getByTestId('agent-details-error')).toBeInTheDocument());
+    expect(screen.getByTestId('agent-details-error')).toHaveTextContent(
+      `Failed to stop the agent sandbox '${agentName}'. boom`,
+    );
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running');
+    expect(getAgentSandbox).toHaveBeenCalledTimes(1);
+  });
+
+  it('should show the failure in the alert and keep the page when the start confirmation fails', async () => {
+    jest.mocked(getAgentSandbox).mockResolvedValue(buildStoppedDevWorkspace());
+    jest
+      .mocked(startAgentSandbox)
+      .mockRejectedValue(new Error(`Failed to start the agent sandbox '${agentName}'. boom`));
+
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Stopped'),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    const dialog = screen.getByRole('dialog', { name: 'Start agent?' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm' }));
+
+    await waitFor(() => expect(startAgentSandbox).toHaveBeenCalledWith(namespace, agentName));
+    await waitFor(() => expect(screen.getByTestId('agent-details-error')).toBeInTheDocument());
+    expect(screen.getByTestId('agent-details-error')).toHaveTextContent(
+      `Failed to start the agent sandbox '${agentName}'. boom`,
+    );
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Stopped');
+  });
+
+  it('should close the confirmation modal without calling the api on cancel', async () => {
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running'),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+    const dialog = screen.getByRole('dialog', { name: 'Stop agent?' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(stopAgentSandbox).not.toHaveBeenCalled();
+    expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running');
+  });
+
+  it('should delete the agent after confirmation and navigate back to the list', async () => {
+    jest.mocked(deleteAgentSandbox).mockResolvedValue(undefined);
+
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running'),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    const dialog = screen.getByRole('dialog', { name: 'Delete agent?' });
+    expect(within(dialog).getByTestId('agent-skip-cleanup')).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    await waitFor(() =>
+      expect(deleteAgentSandbox).toHaveBeenCalledWith(namespace, agentName, false),
+    );
+    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith(ROUTE.AGENT_SPACE_LIST));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('should delete the agent with the skip-cleanup escape hatch when the checkbox is checked', async () => {
+    jest.mocked(deleteAgentSandbox).mockResolvedValue(undefined);
+
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running'),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    const dialog = screen.getByRole('dialog', { name: 'Delete agent?' });
+    fireEvent.click(within(dialog).getByTestId('agent-skip-cleanup'));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    await waitFor(() =>
+      expect(deleteAgentSandbox).toHaveBeenCalledWith(namespace, agentName, true),
+    );
+  });
+
+  it('should keep the modal open with the failure inside it when the delete fails', async () => {
+    jest
+      .mocked(deleteAgentSandbox)
+      .mockRejectedValue(new Error(`Failed to delete the agent sandbox '${agentName}'. boom`));
+
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running'),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    const dialog = screen.getByRole('dialog', { name: 'Delete agent?' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    await waitFor(() =>
+      expect(within(dialog).getByTestId('agent-delete-error')).toBeInTheDocument(),
+    );
+    expect(within(dialog).getByTestId('agent-delete-error')).toHaveTextContent(/boom/);
+    expect(navigateMock).not.toHaveBeenCalled();
+    expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running');
+  });
+
+  function buildDevWorkspace(): devfileApi.DevWorkspace {
+    return {
+      apiVersion: 'workspace.devfile.io/v1alpha2',
+      kind: 'DevWorkspace',
+      metadata: {
+        name: agentName,
+        namespace,
+        uid: 'test-uid',
+        creationTimestamp: new Date(creationTimestamp),
+      },
+      spec: {
+        started: true,
+        template: {
+          attributes: {
+            [AGENT_SANDBOX_WORKLOAD_KIND_ATTRIBUTE]: AGENT_SANDBOX_WORKLOAD_KIND,
+            [AGENT_SANDBOX_PROVIDER_ATTRIBUTE]: providerName,
+          },
+          components: [{ name: 'sandbox', container: { image } }],
+          projects: [{ name: 'repo', git: { remotes: { origin: repositoryUrl } } }],
+        },
+      },
+      status: { phase: 'Running', devworkspaceId: 'test-devworkspace-id' },
+    } as devfileApi.DevWorkspace;
+  }
+
+  function buildStoppedDevWorkspace(): devfileApi.DevWorkspace {
+    return {
+      ...buildDevWorkspace(),
+      spec: { started: false, template: { components: [] } },
+      status: { phase: 'Stopped', devworkspaceId: 'test-devworkspace-id' },
+    } as devfileApi.DevWorkspace;
+  }
+
+  function buildFailedDevWorkspace(): devfileApi.DevWorkspace {
+    return {
+      ...buildDevWorkspace(),
+      status: {
+        phase: 'Failed',
+        devworkspaceId: 'test-devworkspace-id',
+        conditions: [
+          { type: 'FailedStart', status: 'True', reason: 'ProgressTimeout', message: 'timed out' },
+        ],
+      },
+    } as devfileApi.DevWorkspace;
+  }
+
+  function buildEmptySandboxDevWorkspace(): devfileApi.DevWorkspace {
     return {
       apiVersion: 'workspace.devfile.io/v1alpha2',
       kind: 'DevWorkspace',
       metadata: { name: agentName, namespace, uid: 'test-uid' },
-      spec: { started: true, template: { components: [] } },
-      status: { phase, devworkspaceId: 'test-devworkspace-id' },
+      spec: {
+        started: true,
+        template: {
+          attributes: { [AGENT_SANDBOX_WORKLOAD_KIND_ATTRIBUTE]: AGENT_SANDBOX_WORKLOAD_KIND },
+          components: [],
+        },
+      },
+      status: { phase: 'Starting', devworkspaceId: 'test-devworkspace-id' },
     } as devfileApi.DevWorkspace;
   }
 
   function renderComponent(
     agentSandboxEnabled: boolean,
-    navigate: NavigateFunction = jest.fn(),
+    navigate: NavigateFunction = navigateMock,
+    componentNamespace: string = namespace,
+    tabId: string | undefined = undefined,
   ): ReturnType<typeof render> {
-    const store = new MockStoreBuilder().withClusterConfig({ agentSandboxEnabled }).build();
+    const store = new MockStoreBuilder()
+      .withClusterConfig({ agentSandboxEnabled })
+      .withInfrastructureNamespace(defaultNamespaces)
+      .build();
     return render(
       <Provider store={store}>
-        <AgentSpaceDetails navigate={navigate} namespace={namespace} agentName={agentName} />
+        <AgentSpaceDetails
+          navigate={navigate}
+          namespace={componentNamespace}
+          agentName={agentName}
+          tabId={tabId}
+        />
       </Provider>,
     );
   }

@@ -11,37 +11,132 @@
  */
 
 import { helpers } from '@eclipse-che/common';
-import { Alert, AlertVariant, PageSection, Title } from '@patternfly/react-core';
+import {
+  Alert,
+  AlertVariant,
+  Button,
+  Content,
+  DescriptionList,
+  DescriptionListDescription,
+  DescriptionListGroup,
+  DescriptionListTerm,
+  Label,
+  PageSection,
+  PageSectionVariants,
+  Tab,
+  Tabs,
+  Title,
+} from '@patternfly/react-core';
 import React from 'react';
 import { connect, ConnectedProps } from 'react-redux';
 import { NavigateFunction } from 'react-router-dom';
 
+import AgentActionModals from '@/components/AgentSpace/AgentActionModals';
+import {
+  getProviderName,
+  getRepositoryUrl,
+  getStatusLabelProps,
+} from '@/components/AgentSpace/AgentsTable';
+import DeleteAgentModal from '@/components/AgentSpace/DeleteAgentModal';
 import Head from '@/components/Head';
 import { ROUTE } from '@/Routes';
 import {
   AgentSandboxWatchHandle,
   subscribeAgentSandboxWatch,
 } from '@/services/agentSpace/agentSandboxWatch';
-import { getAgentSandbox } from '@/services/backend-client/agentSandboxApi';
+import { getAgentStatus } from '@/services/agentSpace/status';
+import {
+  deleteAgentSandbox,
+  getAgentSandbox,
+  startAgentSandbox,
+  stopAgentSandbox,
+} from '@/services/backend-client/agentSandboxApi';
 import devfileApi from '@/services/devfileApi';
+import { getFormattedDate } from '@/services/helpers/dates';
+import {
+  buildAgentSpaceDetailsTabLocation,
+  buildAgentSpaceListLocation,
+} from '@/services/helpers/location';
 import { RootState } from '@/store';
 import { selectAgentSandboxEnabled } from '@/store/ClusterConfig/selectors';
+import { selectDefaultNamespace } from '@/store/InfrastructureNamespaces/selectors';
+
+type PendingAction = 'start' | 'stop';
+
+/** The tabs of the agent details page; the order is the tab order. */
+type AgentDetailsTab = 'overview' | 'events' | 'agent' | 'terminal';
+
+const AGENT_DETAILS_TABS: AgentDetailsTab[] = ['overview', 'events', 'agent', 'terminal'];
+
+const AGENT_DETAILS_TAB_TITLES: Record<AgentDetailsTab, string> = {
+  overview: 'Overview',
+  events: 'Events',
+  agent: 'Agent',
+  terminal: 'Terminal',
+};
+
+const EMPTY_VALUE = '—';
 
 type Props = {
   navigate: NavigateFunction;
   namespace: string;
   agentName: string;
+  tabId: string | undefined;
 } & MappedProps;
 
 type State = {
   devworkspace: devfileApi.DevWorkspace | undefined;
   error: string | undefined;
+  deleted: boolean;
+  activeTabKey: AgentDetailsTab;
+  pendingAction: PendingAction | undefined;
+  pendingDevworkspace: devfileApi.DevWorkspace | undefined;
+  isActionPending: boolean;
+  pendingDeleteDevworkspace: devfileApi.DevWorkspace | undefined;
+  isDeletePending: boolean;
+  deleteError: string | undefined;
 };
+
+/**
+ * Reads the image reference of the sandbox container — where the backend
+ * builder puts the digest-pinned sandbox image. An empty /sandbox without a
+ * container image renders as an empty value.
+ */
+function getSandboxImage(devworkspace: devfileApi.DevWorkspace | undefined): string {
+  const components = devworkspace?.spec?.template.components ?? [];
+  for (const component of components) {
+    const image = component.container?.image;
+    if (typeof image === 'string' && image !== '') {
+      return image;
+    }
+  }
+  return EMPTY_VALUE;
+}
+
+function getCreationTime(devworkspace: devfileApi.DevWorkspace | undefined): string {
+  const created = devworkspace?.metadata.creationTimestamp;
+  if (!created) {
+    return EMPTY_VALUE;
+  }
+  const createdMs = new Date(created).getTime();
+  if (Number.isNaN(createdMs)) {
+    return EMPTY_VALUE;
+  }
+  return getFormattedDate(createdMs);
+}
 
 export class AgentSpaceDetails extends React.PureComponent<Props, State> {
   state: State = {
     devworkspace: undefined,
     error: undefined,
+    deleted: false,
+    activeTabKey: this.getActiveTabKey(),
+    pendingAction: undefined,
+    pendingDevworkspace: undefined,
+    isActionPending: false,
+    pendingDeleteDevworkspace: undefined,
+    isDeletePending: false,
+    deleteError: undefined,
   };
 
   private watchHandle: AgentSandboxWatchHandle | undefined;
@@ -56,10 +151,18 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
     }
 
     const { namespace, agentName } = this.props;
-    this.watchHandle = subscribeAgentSandboxWatch(namespace, agentName, devworkspace => {
-      this.watchDeliveredUpdate = true;
-      this.setState({ devworkspace, error: undefined });
-    });
+    this.watchHandle = subscribeAgentSandboxWatch(
+      namespace,
+      agentName,
+      devworkspace => {
+        this.watchDeliveredUpdate = true;
+        this.setState({ devworkspace, error: undefined });
+      },
+      () => {
+        this.watchDeliveredUpdate = true;
+        this.setState({ deleted: true });
+      },
+    );
 
     getAgentSandbox(namespace, agentName)
       .then(devworkspace => {
@@ -76,35 +179,276 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
       });
   }
 
+  public componentDidUpdate(prevProps: Props): void {
+    if (prevProps.tabId !== this.props.tabId) {
+      this.setState({ activeTabKey: this.getActiveTabKey() });
+    }
+  }
+
   public componentWillUnmount(): void {
     this.isUnmounted = true;
     this.watchHandle?.unsubscribe();
   }
 
+  private getActiveTabKey(): AgentDetailsTab {
+    return AGENT_DETAILS_TABS.find(tab => tab === this.props.tabId) ?? 'overview';
+  }
+
+  private handleTabClick(eventKey: string | number): void {
+    const tab = AGENT_DETAILS_TABS.find(candidate => candidate === eventKey);
+    if (!tab) {
+      return;
+    }
+    this.props.navigate(
+      buildAgentSpaceDetailsTabLocation(this.props.namespace, this.props.agentName, tab),
+    );
+    this.setState({ activeTabKey: tab });
+  }
+
+  private requestAction(action: PendingAction): void {
+    this.setState({ pendingAction: action, pendingDevworkspace: this.state.devworkspace });
+  }
+
+  private cancelAction(): void {
+    this.setState({
+      pendingAction: undefined,
+      pendingDevworkspace: undefined,
+      isActionPending: false,
+    });
+  }
+
+  private confirmAction(): void {
+    const { namespace, agentName } = this.props;
+    const { pendingAction } = this.state;
+    if (pendingAction === undefined) {
+      return;
+    }
+
+    this.setState({ isActionPending: true });
+    const request =
+      pendingAction === 'start'
+        ? startAgentSandbox(namespace, agentName)
+        : stopAgentSandbox(namespace, agentName);
+    request
+      .then(updated => {
+        if (this.isUnmounted) {
+          return;
+        }
+        this.setState({
+          devworkspace: updated,
+          pendingAction: undefined,
+          pendingDevworkspace: undefined,
+          isActionPending: false,
+          error: undefined,
+        });
+      })
+      .catch(e => {
+        if (this.isUnmounted) {
+          return;
+        }
+        this.setState({
+          pendingAction: undefined,
+          pendingDevworkspace: undefined,
+          isActionPending: false,
+          error: helpers.errors.getMessage(e),
+        });
+      });
+  }
+
+  private requestDelete(): void {
+    this.setState({ pendingDeleteDevworkspace: this.state.devworkspace, deleteError: undefined });
+  }
+
+  private cancelDelete(): void {
+    this.setState({
+      pendingDeleteDevworkspace: undefined,
+      isDeletePending: false,
+      deleteError: undefined,
+    });
+  }
+
+  private confirmDelete(skipCleanup: boolean): void {
+    const { namespace, agentName } = this.props;
+    this.setState({ isDeletePending: true, deleteError: undefined });
+    deleteAgentSandbox(namespace, agentName, skipCleanup)
+      .then(() => {
+        if (this.isUnmounted) {
+          return;
+        }
+        this.setState({
+          pendingDeleteDevworkspace: undefined,
+          isDeletePending: false,
+          deleteError: undefined,
+        });
+        this.props.navigate(buildAgentSpaceListLocation());
+      })
+      .catch(e => {
+        if (this.isUnmounted) {
+          return;
+        }
+        this.setState({ isDeletePending: false, deleteError: helpers.errors.getMessage(e) });
+      });
+  }
+
   public render(): React.ReactElement {
     const { agentName } = this.props;
-    const { devworkspace, error } = this.state;
+    const { deleted } = this.state;
+
+    if (deleted) {
+      return (
+        <>
+          <Head pageName="Agent Details" />
+          <PageSection>
+            <Alert
+              data-testid="agent-details-deleted"
+              variant={AlertVariant.danger}
+              title={`The agent '${agentName}' no longer exists.`}
+              actionLinks={
+                <Button
+                  variant="link"
+                  onClick={() => this.props.navigate(buildAgentSpaceListLocation())}
+                >
+                  Back to agents
+                </Button>
+              }
+            />
+          </PageSection>
+        </>
+      );
+    }
+
+    const { devworkspace, error, activeTabKey } = this.state;
+    const status = getAgentStatus(devworkspace, undefined);
 
     return (
       <>
         <Head pageName="Agent Details" />
         <PageSection>
           <Title headingLevel="h1">{agentName}</Title>
+          <Label {...getStatusLabelProps(status.status)} data-testid="agent-details-status-badge">
+            {status.label}
+          </Label>
+          {status.reason ? <div data-testid="agent-status-reason">{status.reason}</div> : null}
+          {this.props.namespace !== this.props.defaultNamespace ? (
+            <Alert
+              data-testid="agent-details-stale"
+              isInline
+              variant={AlertVariant.info}
+              title="Live updates are unavailable for this namespace. The content may be stale."
+            />
+          ) : null}
           {error !== undefined ? (
             <Alert data-testid="agent-details-error" variant={AlertVariant.danger} title={error} />
-          ) : (
-            <span data-testid="agent-details-status">
-              {devworkspace?.status?.phase || 'Unknown'}
-            </span>
-          )}
+          ) : null}
+          <div>
+            <Button variant="secondary" onClick={() => this.requestAction('start')}>
+              Start
+            </Button>{' '}
+            <Button variant="secondary" onClick={() => this.requestAction('stop')}>
+              Stop
+            </Button>{' '}
+            <Button variant="danger" onClick={() => this.requestDelete()}>
+              Delete
+            </Button>
+          </div>
         </PageSection>
+        <PageSection variant={PageSectionVariants.default}>
+          <Tabs
+            activeKey={activeTabKey}
+            onSelect={(_event, eventKey) => this.handleTabClick(eventKey)}
+          >
+            {AGENT_DETAILS_TABS.map(tab => (
+              <Tab key={tab} eventKey={tab} title={AGENT_DETAILS_TAB_TITLES[tab]}>
+                {this.renderTabContent(tab)}
+              </Tab>
+            ))}
+          </Tabs>
+        </PageSection>
+        <AgentActionModals
+          action={this.state.pendingAction}
+          devworkspace={this.state.pendingDevworkspace}
+          isPending={this.state.isActionPending}
+          onCancel={() => this.cancelAction()}
+          onConfirm={() => this.confirmAction()}
+        />
+        <DeleteAgentModal
+          devworkspace={this.state.pendingDeleteDevworkspace}
+          isPending={this.state.isDeletePending}
+          error={this.state.deleteError}
+          onCancel={() => this.cancelDelete()}
+          onDelete={skipCleanup => this.confirmDelete(skipCleanup)}
+        />
       </>
+    );
+  }
+
+  private renderTabContent(tab: AgentDetailsTab): React.ReactNode {
+    switch (tab) {
+      case 'overview':
+        return this.renderOverviewTab();
+      case 'events':
+        return (
+          <p data-testid="agent-events-placeholder">The agent events are not available yet.</p>
+        );
+      case 'agent':
+        return <p data-testid="agent-tab-placeholder">Available in a future update.</p>;
+      case 'terminal':
+        return <p data-testid="terminal-tab-placeholder">Available in a future update.</p>;
+      default: {
+        const exhaustiveCheck: never = tab;
+        return exhaustiveCheck;
+      }
+    }
+  }
+
+  private renderOverviewTab(): React.ReactElement {
+    const { devworkspace } = this.state;
+
+    return (
+      <DescriptionList isHorizontal>
+        <DescriptionListGroup>
+          <DescriptionListTerm>Repository</DescriptionListTerm>
+          <DescriptionListDescription>
+            {devworkspace ? getRepositoryUrl(devworkspace) : EMPTY_VALUE}
+          </DescriptionListDescription>
+        </DescriptionListGroup>
+        <DescriptionListGroup>
+          <DescriptionListTerm>Harness</DescriptionListTerm>
+          <DescriptionListDescription>
+            {devworkspace ? getProviderName(devworkspace) : EMPTY_VALUE}
+          </DescriptionListDescription>
+        </DescriptionListGroup>
+        <DescriptionListGroup>
+          <DescriptionListTerm>Sandbox name</DescriptionListTerm>
+          <DescriptionListDescription>
+            {devworkspace?.metadata.name ?? EMPTY_VALUE}
+          </DescriptionListDescription>
+        </DescriptionListGroup>
+        <DescriptionListGroup>
+          <DescriptionListTerm>Image digest</DescriptionListTerm>
+          <DescriptionListDescription>{getSandboxImage(devworkspace)}</DescriptionListDescription>
+        </DescriptionListGroup>
+        <DescriptionListGroup>
+          <DescriptionListTerm>Policy</DescriptionListTerm>
+          <DescriptionListDescription>
+            Default
+            <Content component="small" data-testid="agent-policy-note">
+              The policy is admin-owned and cannot be edited here.
+            </Content>
+          </DescriptionListDescription>
+        </DescriptionListGroup>
+        <DescriptionListGroup>
+          <DescriptionListTerm>Creation time</DescriptionListTerm>
+          <DescriptionListDescription>{getCreationTime(devworkspace)}</DescriptionListDescription>
+        </DescriptionListGroup>
+      </DescriptionList>
     );
   }
 }
 
 const mapStateToProps = (state: RootState) => ({
   agentSandboxEnabled: selectAgentSandboxEnabled(state),
+  defaultNamespace: selectDefaultNamespace(state).name,
 });
 
 const connector = connect(mapStateToProps);

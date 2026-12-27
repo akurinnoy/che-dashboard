@@ -40,6 +40,7 @@ export enum ROUTE {
   AGENT_SPACE_LIST = '/agents',
   AGENT_SPACE_CREATE = '/agents/create',
   AGENT_SPACE_DETAILS = '/agents/:namespace/:agentName',
+  AGENT_SPACE_DETAILS_TAB = '/agents/:namespace/:agentName/:tabId',
 }
 
 export type WorkspaceRouteParams = Params<'namespace' | 'workspaceName'>;
@@ -89,6 +90,15 @@ export function AppRoutes(): React.ReactElement {
       <Route
         key="agent-space-details"
         path={ROUTE.AGENT_SPACE_DETAILS}
+        element={
+          <AgentSpaceGate>
+            <AgentSpaceDetailsContainer />
+          </AgentSpaceGate>
+        }
+      />
+      <Route
+        key="agent-space-details-tab"
+        path={ROUTE.AGENT_SPACE_DETAILS_TAB}
         element={
           <AgentSpaceGate>
             <AgentSpaceDetailsContainer />

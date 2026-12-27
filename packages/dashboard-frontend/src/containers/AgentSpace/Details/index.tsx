@@ -17,13 +17,14 @@ import AgentSpaceDetails from '@/pages/AgentSpace/Details';
 
 export default function AgentSpaceDetailsContainer(): React.ReactElement {
   const navigate = useNavigate();
-  const { namespace, agentName } = useParams<'namespace' | 'agentName'>();
+  const { namespace, agentName, tabId } = useParams<'namespace' | 'agentName' | 'tabId'>();
 
   return (
     <AgentSpaceDetails
       navigate={navigate}
       namespace={namespace ?? ''}
       agentName={agentName ?? ''}
+      tabId={tabId}
     />
   );
 }
