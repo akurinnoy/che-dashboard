@@ -322,7 +322,13 @@ export function createAgentSandboxExecHandler(
 
       // The session runs and its streams are wired to the socket.
       session = deps.startExec(target, command);
-      session.onOutput((data: string) => send({ op: 'output', data }));
+      // Outbound output counts as activity too: a session that streams a
+      // long build log without any client keystroke must not idle out, so
+      // every output frame restarts the idle window.
+      session.onOutput((data: string) => {
+        send({ op: 'output', data });
+        deps.registry.touch(sessionId);
+      });
       session.onExit((exitCode: number) => {
         if (finished) {
           return;

@@ -589,6 +589,51 @@ describe('Agent sandbox exec route handler', () => {
     expect(harness.deps.registry.countForUser(CALLER_ID)).toBe(0);
   });
 
+  test('keeps a session alive across the idle window while output streams', async () => {
+    jest.useFakeTimers();
+    const session = startMockExecSession(
+      {
+        namespace: NAMESPACE,
+        sandboxName: SANDBOX_NAME,
+        podName: POD_NAME,
+        containerName: 'main',
+        devWorkspaceUid: DEVWORKSPACE_UID,
+      },
+      'shell',
+    );
+    let emitOutput: ((data: string) => void) | undefined;
+    const sessionHandle: MockExecSession = {
+      ...session,
+      onOutput: (cb: (data: string) => void): void => {
+        emitOutput = cb;
+      },
+    };
+    const harness = buildHarness({
+      keepAliveIntervalMs: SUPERVISION_SILENCE_MS,
+      startExec: (): MockExecSession => sessionHandle,
+    });
+    setupHappyPath(harness.getDevWorkspace, harness.getPod);
+    const socket = buildSocket();
+
+    harness.handler(socket as unknown as WebSocket, buildRequest());
+    await flushPromises();
+    expect(emitOutput).toBeDefined();
+
+    // Output frames keep arriving without any client input, in slices
+    // shorter than the idle window: the session must survive several idle
+    // windows of pure streaming.
+    for (let round = 0; round < 3; round++) {
+      await jest.advanceTimersByTimeAsync(IDLE_TIMEOUT_MS - 1000);
+      emitOutput?.(`streamed output ${round}`);
+    }
+    expect(sentDenial(socket)).toBeUndefined();
+    expect(harness.deps.registry.countForUser(CALLER_ID)).toBe(1);
+
+    // Silence, and only silence, times the session out.
+    await jest.advanceTimersByTimeAsync(IDLE_TIMEOUT_MS);
+    expect(sentDenial(socket)?.code).toBe(EXEC_DENIAL.IDLE_TIMEOUT);
+  });
+
   test('logs connect, disconnect and denial with the audit fields and no terminal payload', async () => {
     const harness = buildHarness();
     setupHappyPath(harness.getDevWorkspace, harness.getPod);
