@@ -210,6 +210,14 @@ const SandboxTerminal: React.FunctionComponent<SandboxTerminalProps> = ({
   const fitAddonRef = useRef<XtermFitAddon | null>(null);
   const resizeObserverRef = useRef<ResizeObserver | null>(null);
   const themeObserverRef = useRef<MutationObserver | null>(null);
+  // True only while the current connection's PTY can still accept input and
+  // resize events. Flipped off as soon as the session ends, so keystrokes
+  // into the still-mounted terminal (kept for scrollback) do nothing.
+  const sessionLiveRef = useRef(false);
+  // PTY output that arrived before the lazily-loaded terminal existed. The
+  // buffer belongs to the current connection: it is reset whenever a new
+  // connection opens, so a fresh session never flushes stale frames.
+  const pendingOutputRef = useRef<string[]>([]);
 
   const fitAndNotify = useCallback(() => {
     const terminal = terminalRef.current;
@@ -218,7 +226,9 @@ const SandboxTerminal: React.FunctionComponent<SandboxTerminalProps> = ({
       return;
     }
     fitAddon.fit();
-    connectionRef.current?.sendResize(terminal.cols, terminal.rows);
+    if (sessionLiveRef.current) {
+      connectionRef.current?.sendResize(terminal.cols, terminal.rows);
+    }
   }, []);
 
   const disposeTerminal = useCallback(() => {
@@ -239,21 +249,35 @@ const SandboxTerminal: React.FunctionComponent<SandboxTerminalProps> = ({
   useEffect(() => {
     disposeTerminal();
     setState('connecting');
+    sessionLiveRef.current = false;
+    pendingOutputRef.current = [];
     let active = true;
     const connection = openExecConnection(namespace, agentName, command, {
       onOpen: () => {
         if (active) {
+          sessionLiveRef.current = true;
           setState('ready');
         }
       },
-      onOutput: (data: string) => terminalRef.current?.write(data),
+      onOutput: (data: string) => {
+        const terminal = terminalRef.current;
+        if (terminal) {
+          terminal.write(data);
+        } else {
+          // The xterm chunk loads lazily after the first open; hold early
+          // PTY output (prompt, MOTD) until the terminal exists.
+          pendingOutputRef.current.push(data);
+        }
+      },
       onError: (code: ExecDenialCode) => {
         if (active) {
+          sessionLiveRef.current = false;
           setState(denialState(code));
         }
       },
       onExit: () => {
         if (active) {
+          sessionLiveRef.current = false;
           setState(prevState =>
             prevState === 'connecting' || prevState === 'ready' ? 'closed' : prevState,
           );
@@ -261,6 +285,7 @@ const SandboxTerminal: React.FunctionComponent<SandboxTerminalProps> = ({
       },
       onClose: () => {
         if (active) {
+          sessionLiveRef.current = false;
           setState(prevState =>
             prevState === 'connecting' || prevState === 'ready' ? 'closed' : prevState,
           );
@@ -270,6 +295,7 @@ const SandboxTerminal: React.FunctionComponent<SandboxTerminalProps> = ({
     connectionRef.current = connection;
     return () => {
       active = false;
+      sessionLiveRef.current = false;
       connection.close();
       connectionRef.current = null;
       disposeTerminal();
@@ -287,38 +313,56 @@ const SandboxTerminal: React.FunctionComponent<SandboxTerminalProps> = ({
       return;
     }
     let active = true;
-    loadXterm().then((bundle: XtermBundle) => {
-      if (!active || terminalRef.current) {
-        return;
-      }
-      const terminal = new bundle.Terminal({
-        cursorBlink: true,
-        theme: isDarkTheme() ? DARK_TERMINAL_THEME : LIGHT_TERMINAL_THEME,
-      });
-      terminal.open(element);
-      const fitAddon = new bundle.FitAddon();
-      terminal.loadAddon(fitAddon);
-      terminal.onData(data => connectionRef.current?.sendInput(data));
-      terminal.focus();
-      terminalRef.current = terminal;
-      fitAddonRef.current = fitAddon;
+    loadXterm()
+      .then((bundle: XtermBundle) => {
+        if (!active || terminalRef.current) {
+          return;
+        }
+        const terminal = new bundle.Terminal({
+          cursorBlink: true,
+          theme: isDarkTheme() ? DARK_TERMINAL_THEME : LIGHT_TERMINAL_THEME,
+        });
+        terminal.open(element);
+        const fitAddon = new bundle.FitAddon();
+        terminal.loadAddon(fitAddon);
+        terminal.onData(data => {
+          if (sessionLiveRef.current) {
+            connectionRef.current?.sendInput(data);
+          }
+        });
+        terminal.focus();
+        terminalRef.current = terminal;
+        fitAddonRef.current = fitAddon;
 
-      const resizeObserver = new ResizeObserver(() => fitAndNotify());
-      resizeObserver.observe(element);
-      resizeObserverRef.current = resizeObserver;
-      window.addEventListener('resize', fitAndNotify);
+        // Flush PTY output that arrived while the terminal did not exist
+        // yet, then let subsequent frames write directly.
+        const pendingOutput = pendingOutputRef.current;
+        pendingOutputRef.current = [];
+        pendingOutput.forEach(chunk => terminal.write(chunk));
 
-      const themeObserver = new MutationObserver(() => {
-        terminal.options.theme = isDarkTheme() ? DARK_TERMINAL_THEME : LIGHT_TERMINAL_THEME;
-      });
-      themeObserver.observe(document.documentElement, {
-        attributes: true,
-        attributeFilter: ['class'],
-      });
-      themeObserverRef.current = themeObserver;
+        const resizeObserver = new ResizeObserver(() => fitAndNotify());
+        resizeObserver.observe(element);
+        resizeObserverRef.current = resizeObserver;
+        window.addEventListener('resize', fitAndNotify);
 
-      fitAndNotify();
-    });
+        const themeObserver = new MutationObserver(() => {
+          terminal.options.theme = isDarkTheme() ? DARK_TERMINAL_THEME : LIGHT_TERMINAL_THEME;
+        });
+        themeObserver.observe(document.documentElement, {
+          attributes: true,
+          attributeFilter: ['class'],
+        });
+        themeObserverRef.current = themeObserver;
+
+        fitAndNotify();
+      })
+      .catch(() => {
+        // A failed xterm chunk download must surface as the error state
+        // (alert + Reconnect), never a silent blank terminal.
+        if (active) {
+          setState('error');
+        }
+      });
     return () => {
       active = false;
     };

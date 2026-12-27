@@ -27,27 +27,36 @@ export const EXEC_SUBPROTOCOL = 'v4.channel.k8s.io';
 export type ExecCommand = 'agent' | 'shell';
 
 /**
+ * Every reason code the backend reports in an `error` frame, as a runtime
+ * array. Mirrors the backend `EXEC_DENIAL` values one-to-one; the
+ * `ExecDenialCode` union is derived from this array so the wire contract and
+ * the type cannot drift apart.
+ */
+export const EXEC_DENIAL_CODES = [
+  'unauthenticated',
+  'origin-rejected',
+  'subprotocol-rejected',
+  'invalid-request',
+  'client-target-refused',
+  'still-provisioning',
+  'sandbox-not-found',
+  'forbidden',
+  'sandbox-stopped',
+  'supervisor-target-refused',
+  'label-mismatch-refused',
+  'exec-webhook-unavailable',
+  'session-limit-reached',
+  'idle-timeout',
+  'token-expired',
+  'sandbox-target-changed',
+  'internal-error',
+] as const;
+
+/**
  * The reason codes the backend reports in an `error` frame.
  * Kept in sync with the backend `EXEC_DENIAL` values.
  */
-export type ExecDenialCode =
-  | 'unauthenticated'
-  | 'origin-rejected'
-  | 'subprotocol-rejected'
-  | 'invalid-request'
-  | 'client-target-refused'
-  | 'still-provisioning'
-  | 'sandbox-not-found'
-  | 'forbidden'
-  | 'sandbox-stopped'
-  | 'supervisor-target-refused'
-  | 'label-mismatch-refused'
-  | 'exec-webhook-unavailable'
-  | 'session-limit-reached'
-  | 'idle-timeout'
-  | 'token-expired'
-  | 'sandbox-target-changed'
-  | 'internal-error';
+export type ExecDenialCode = (typeof EXEC_DENIAL_CODES)[number];
 
 /** A frame the client sends to the sandbox process stdin. */
 export interface ExecClientInputFrame {

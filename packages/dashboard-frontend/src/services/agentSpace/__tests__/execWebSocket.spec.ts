@@ -16,10 +16,14 @@ import { openExecConnection } from '@/services/agentSpace/execWebSocket';
 
 class MockWebSocket {
   static instances: MockWebSocket[] = [];
+  static readonly CONNECTING = WebSocket.CONNECTING;
+  static readonly OPEN = WebSocket.OPEN;
+  static readonly CLOSED = WebSocket.CLOSED;
 
   readonly url: string;
   readonly protocols: string[] | string | undefined;
   readonly sent: string[] = [];
+  readyState: number = MockWebSocket.CONNECTING;
   closeCalls = 0;
 
   onopen: (() => void) | null = null;
@@ -41,6 +45,7 @@ class MockWebSocket {
   }
 
   simulateOpen(): void {
+    this.readyState = MockWebSocket.OPEN;
     this.onopen?.();
   }
 
@@ -49,6 +54,7 @@ class MockWebSocket {
   }
 
   simulateClose(): void {
+    this.readyState = MockWebSocket.CLOSED;
     this.onclose?.();
   }
 }
@@ -163,6 +169,18 @@ describe('openExecConnection', () => {
     expect(callbacks.onClose).not.toHaveBeenCalled();
   });
 
+  it('should ignore error frames carrying an unknown denial code', () => {
+    const { socket } = openConnection();
+
+    socket.simulateMessage('{"op":"error","code":"nonsense-code","message":"boom"}');
+
+    expect(callbacks.onOpen).not.toHaveBeenCalled();
+    expect(callbacks.onOutput).not.toHaveBeenCalled();
+    expect(callbacks.onError).not.toHaveBeenCalled();
+    expect(callbacks.onExit).not.toHaveBeenCalled();
+    expect(callbacks.onClose).not.toHaveBeenCalled();
+  });
+
   it('should ignore malformed frames without throwing', () => {
     const { socket } = openConnection();
 
@@ -185,6 +203,7 @@ describe('openExecConnection', () => {
 
   it('should send input frames as JSON', () => {
     const { connection, socket } = openConnection();
+    socket.simulateOpen();
 
     connection.sendInput('ls');
 
@@ -193,10 +212,35 @@ describe('openExecConnection', () => {
 
   it('should send resize frames as JSON', () => {
     const { connection, socket } = openConnection();
+    socket.simulateOpen();
 
     connection.sendResize(120, 40);
 
     expect(socket.sent).toEqual(['{"op":"resize","cols":120,"rows":40}']);
+  });
+
+  it('should drop input and resize frames before the socket opens', () => {
+    const { connection, socket } = openConnection();
+
+    expect(() => {
+      connection.sendInput('ls');
+      connection.sendResize(120, 40);
+    }).not.toThrow();
+
+    expect(socket.sent).toEqual([]);
+  });
+
+  it('should drop input and resize frames after the socket closes', () => {
+    const { connection, socket } = openConnection();
+    socket.simulateOpen();
+    socket.simulateClose();
+
+    expect(() => {
+      connection.sendInput('ls');
+      connection.sendResize(120, 40);
+    }).not.toThrow();
+
+    expect(socket.sent).toEqual([]);
   });
 
   it('should invoke onClose exactly once when the socket closes', () => {

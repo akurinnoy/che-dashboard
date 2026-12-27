@@ -17,11 +17,13 @@ import SandboxTerminal, {
   DARK_TERMINAL_THEME,
   LIGHT_TERMINAL_THEME,
 } from '@/components/AgentSpace/SandboxTerminal';
+import { loadXterm } from '@/components/AgentSpace/SandboxTerminal/loadXterm';
 import type { ExecCommand, ExecDenialCode } from '@/services/agentSpace/execProtocol';
 import type { ExecConnectionCallbacks } from '@/services/agentSpace/execWebSocket';
 import { openExecConnection } from '@/services/agentSpace/execWebSocket';
 
 const mockOpenExecConnection = openExecConnection as jest.Mock;
+const mockLoadXterm = loadXterm as jest.Mock;
 
 interface MockConnection {
   sendInput: jest.Mock;
@@ -224,6 +226,53 @@ describe('SandboxTerminal', () => {
     expect(currentTerminal().write).toHaveBeenCalledWith('hello from the sandbox');
   });
 
+  test('writes output that arrived before the terminal was mounted', async () => {
+    let resolveBundle:
+      | ((bundle: { Terminal: typeof MockTerminal; FitAddon: typeof MockFitAddon }) => void)
+      | undefined;
+    mockLoadXterm.mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          resolveBundle = resolve;
+        }),
+    );
+
+    renderTerminal();
+    await act(async () => {
+      currentCallbacks().onOpen();
+    });
+    await act(async () => {
+      currentCallbacks().onOutput('early prompt');
+    });
+
+    await act(async () => {
+      resolveBundle?.({ Terminal: MockTerminal, FitAddon: MockFitAddon });
+    });
+
+    await waitFor(() => expect(MockTerminal.instances.length).toBeGreaterThan(0));
+    expect(currentTerminal().write).toHaveBeenCalledWith('early prompt');
+
+    await act(async () => {
+      currentCallbacks().onOutput('late output');
+    });
+    expect(currentTerminal().write).toHaveBeenCalledWith('late output');
+  });
+
+  test('renders the error state with a reconnect button when loading xterm fails', async () => {
+    mockLoadXterm.mockRejectedValueOnce(new Error('chunk download failed'));
+
+    renderTerminal();
+    await act(async () => {
+      currentCallbacks().onOpen();
+    });
+
+    await waitFor(() =>
+      expect(screen.getByTestId('sandbox-terminal-state')).toHaveTextContent('failed unexpectedly'),
+    );
+    expect(screen.getByTestId('sandbox-terminal-reconnect')).toBeInTheDocument();
+    expect(MockTerminal.instances).toHaveLength(0);
+  });
+
   test.each<[ExecDenialCode, string]>([
     ['still-provisioning', 'still provisioning'],
     ['forbidden', 'permission'],
@@ -363,6 +412,29 @@ describe('SandboxTerminal', () => {
     });
 
     expect(currentConnection().sendInput).toHaveBeenCalledWith('ls -la\r');
+  });
+
+  test('stops sending terminal input after the session exits', async () => {
+    renderTerminal();
+    await openSession();
+
+    const connection = currentConnection();
+    const terminal = currentTerminal();
+
+    act(() => {
+      terminal.emitData('before exit\r');
+    });
+    expect(connection.sendInput).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      currentCallbacks().onExit(0);
+    });
+    act(() => {
+      terminal.emitData('after exit\r');
+    });
+
+    expect(connection.sendInput).toHaveBeenCalledTimes(1);
+    expect(connection.sendInput).toHaveBeenCalledWith('before exit\r');
   });
 
   test('closes the connection and disposes the terminal on unmount', async () => {
