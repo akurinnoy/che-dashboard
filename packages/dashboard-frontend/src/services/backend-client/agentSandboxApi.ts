@@ -87,3 +87,57 @@ export async function startAgentSandbox(
     );
   }
 }
+
+/**
+ * An agent sandbox entry of the namespace list:
+ * the backing DevWorkspace plus the mapped sandbox status.
+ */
+export interface AgentSandboxListEntry {
+  devWorkspace: devfileApi.DevWorkspace;
+  status: AgentSandboxStatusInfo;
+}
+
+export async function listAgentSandboxes(namespace: string): Promise<AgentSandboxListEntry[]> {
+  try {
+    const response = await AxiosWrapper.createToRetryMissedBearerTokenError().get<{
+      items?: AgentSandboxListEntry[];
+    }>(`${dashboardBackendPrefix}/namespace/${namespace}/agent-sandboxes`);
+    return response.data.items ?? [];
+  } catch (e) {
+    throw new Error(`Failed to list agent sandboxes. ${helpers.errors.getMessage(e)}`);
+  }
+}
+
+export async function stopAgentSandbox(
+  namespace: string,
+  agentName: string,
+): Promise<devfileApi.DevWorkspace> {
+  try {
+    const response =
+      await AxiosWrapper.createToRetryMissedBearerTokenError().post<AgentSandboxResponse>(
+        `${dashboardBackendPrefix}/namespace/${namespace}/agent-sandboxes/${agentName}/stop`,
+      );
+    return response.data.devWorkspace;
+  } catch (e) {
+    throw new Error(
+      `Failed to stop the agent sandbox '${agentName}'. ${helpers.errors.getMessage(e)}`,
+    );
+  }
+}
+
+export async function deleteAgentSandbox(
+  namespace: string,
+  agentName: string,
+  skipCleanup?: boolean,
+): Promise<void> {
+  try {
+    const url = `${dashboardBackendPrefix}/namespace/${namespace}/agent-sandboxes/${agentName}`;
+    await AxiosWrapper.createToRetryMissedBearerTokenError().delete(
+      skipCleanup === true ? `${url}?skipCleanup=true` : url,
+    );
+  } catch (e) {
+    throw new Error(
+      `Failed to delete the agent sandbox '${agentName}'. ${helpers.errors.getMessage(e)}`,
+    );
+  }
+}
