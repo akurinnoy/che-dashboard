@@ -1,0 +1,98 @@
+/*
+ * Copyright (c) 2018-2025 Red Hat, Inc.
+ * This program and the accompanying materials are made
+ * available under the terms of the Eclipse Public License 2.0
+ * which is available at https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
+ *
+ * Contributors:
+ *   Red Hat, Inc. - initial API and implementation
+ */
+
+import {
+  AGENT_SANDBOX_WORKLOAD_KIND,
+  AGENT_SANDBOX_WORKLOAD_KIND_ATTRIBUTE,
+  api,
+} from '@eclipse-che/common';
+
+import { container } from '@/inversify.config';
+import { WebsocketClient } from '@/services/backend-client/websocketClient';
+import { ChannelListener } from '@/services/backend-client/websocketClient/messageHandler';
+import devfileApi, { isDevWorkspace } from '@/services/devfileApi';
+
+/**
+ * A handle to stop watching the agent sandboxes.
+ */
+export interface AgentSandboxesWatchHandle {
+  unsubscribe: () => void;
+}
+
+/**
+ * Watches all agent sandboxes in a namespace over the DEV_WORKSPACE
+ * websocket channel.
+ *
+ * The bootstrap already subscribes the DEV_WORKSPACE channel for the user's
+ * namespace, so this only registers a channel message listener and filters
+ * it for the sandboxes — calling `subscribeToChannel` here would overwrite
+ * the bootstrap's subscription entry.
+ *
+ * Only DevWorkspaces whose template carries the agent sandbox workload kind
+ * are forwarded: a regular workspace DevWorkspace in the same namespace must
+ * not stream into the agent views, mirroring how the by-name routes reject
+ * non-sandbox DevWorkspaces.
+ *
+ * Deletions are forwarded to `onDevWorkspaceDeleted` so the list can drop
+ * the removed sandbox without a reload; every other update of a watched
+ * sandbox is forwarded to `onDevWorkspaceChange`.
+ *
+ * Limitation: the DEV_WORKSPACE websocket subscription is bootstrap-scoped
+ * to the user's default namespace. Events only ever arrive for that
+ * namespace, so watching any other namespace receives no live updates;
+ * this is unsupported for now and the subscription manager is not
+ * redesigned here.
+ */
+export function subscribeAgentSandboxesWatch(
+  namespace: string,
+  onDevWorkspaceChange: (devworkspace: devfileApi.DevWorkspace) => void,
+  onDevWorkspaceDeleted: (devworkspace: devfileApi.DevWorkspace) => void,
+): AgentSandboxesWatchHandle {
+  const websocketClient = container.get(WebsocketClient);
+
+  const listener: ChannelListener = message => {
+    if (api.webSocket.isDevWorkspaceMessage(message) === false) {
+      return;
+    }
+
+    const { eventPhase, devWorkspace } = message;
+
+    if (isDevWorkspace(devWorkspace) === false) {
+      return;
+    }
+
+    const { namespace: devWorkspaceNamespace } = devWorkspace.metadata;
+    if (devWorkspaceNamespace !== namespace) {
+      return;
+    }
+
+    const workloadKind =
+      devWorkspace.spec?.template?.attributes?.[AGENT_SANDBOX_WORKLOAD_KIND_ATTRIBUTE];
+    if (workloadKind !== AGENT_SANDBOX_WORKLOAD_KIND) {
+      return;
+    }
+
+    if (eventPhase === api.webSocket.EventPhase.DELETED) {
+      onDevWorkspaceDeleted(devWorkspace);
+      return;
+    }
+
+    onDevWorkspaceChange(devWorkspace);
+  };
+
+  websocketClient.addChannelMessageListener(api.webSocket.Channel.DEV_WORKSPACE, listener);
+
+  return {
+    unsubscribe: () =>
+      websocketClient.removeChannelMessageListener(api.webSocket.Channel.DEV_WORKSPACE, listener),
+  };
+}

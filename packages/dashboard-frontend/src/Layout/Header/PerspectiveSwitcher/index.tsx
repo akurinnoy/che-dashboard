@@ -22,10 +22,7 @@ import React, { useContext, useState } from 'react';
 import { connect, ConnectedProps } from 'react-redux';
 
 import { Perspective, PERSPECTIVE_LABELS, PerspectiveContext } from '@/contexts/Perspective';
-import {
-  buildAgentSpaceCreateLocation,
-  buildWorkspacesLocation,
-} from '@/services/helpers/location';
+import { buildAgentSpaceListLocation, buildWorkspacesLocation } from '@/services/helpers/location';
 import { RootState } from '@/store';
 import { selectAgentSandboxEnabled } from '@/store/ClusterConfig/selectors';
 
@@ -51,9 +48,7 @@ export const PerspectiveSwitcherComponent: React.FC<Props> = ({ agentSandboxEnab
 
     setPerspective(nextPerspective);
     history.push(
-      nextPerspective === 'agentSpace'
-        ? buildAgentSpaceCreateLocation()
-        : buildWorkspacesLocation(),
+      nextPerspective === 'agentSpace' ? buildAgentSpaceListLocation() : buildWorkspacesLocation(),
     );
   };
 

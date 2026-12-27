@@ -32,7 +32,10 @@ export class NavigationMainList extends React.PureComponent<Props> {
     const { agentSandboxEnabled, allWorkspaces } = this.props;
 
     if (perspective === 'agentSpace' && agentSandboxEnabled) {
-      return [{ to: ROUTE.AGENT_SPACE_CREATE, label: 'Create Agent' }];
+      return [
+        { to: ROUTE.AGENT_SPACE_LIST, label: 'Agents' },
+        { to: ROUTE.AGENT_SPACE_CREATE, label: 'Create Agent' },
+      ];
     }
 
     const allWorkspacesNumber = allWorkspaces.length;

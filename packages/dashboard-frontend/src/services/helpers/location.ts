@@ -65,6 +65,10 @@ export function buildGettingStartedLocation(): Location {
   return _buildLocationObject(ROUTE.GET_STARTED);
 }
 
+export function buildAgentSpaceListLocation(): string {
+  return ROUTE.AGENT_SPACE_LIST;
+}
+
 export function buildAgentSpaceCreateLocation(): string {
   return ROUTE.AGENT_SPACE_CREATE;
 }
@@ -74,6 +78,16 @@ export function buildAgentSpaceDetailsLocation(namespace: string, agentName: str
     ':agentName',
     agentName,
   );
+}
+
+export function buildAgentSpaceDetailsTabLocation(
+  namespace: string,
+  agentName: string,
+  tabId: string,
+): string {
+  return ROUTE.AGENT_SPACE_DETAILS_TAB.replace(':namespace', namespace)
+    .replace(':agentName', agentName)
+    .replace(':tabId', tabId);
 }
 
 export function buildDetailsLocation(

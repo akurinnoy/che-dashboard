@@ -10,7 +10,11 @@
  *   Red Hat, Inc. - initial API and implementation
  */
 
-import { api } from '@eclipse-che/common';
+import {
+  AGENT_SANDBOX_WORKLOAD_KIND,
+  AGENT_SANDBOX_WORKLOAD_KIND_ATTRIBUTE,
+  api,
+} from '@eclipse-che/common';
 
 import { container } from '@/inversify.config';
 import { subscribeAgentSandboxWatch } from '@/services/agentSpace/agentSandboxWatch';
@@ -33,6 +37,7 @@ describe('subscribeAgentSandboxWatch', () => {
   let addChannelMessageListener: jest.Mock;
   let removeChannelMessageListener: jest.Mock;
   let onDevWorkspaceChange: jest.Mock;
+  let onDevWorkspaceDeleted: jest.Mock;
 
   beforeEach(() => {
     addChannelMessageListener = jest.fn();
@@ -42,9 +47,26 @@ describe('subscribeAgentSandboxWatch', () => {
       removeChannelMessageListener,
     });
     onDevWorkspaceChange = jest.fn();
+    onDevWorkspaceDeleted = jest.fn();
   });
 
   function buildDevWorkspace(name: string, ns: string): devfileApi.DevWorkspace {
+    return {
+      apiVersion: 'workspace.devfile.io/v1alpha2',
+      kind: 'DevWorkspace',
+      metadata: { name, namespace: ns, uid: 'test-uid' },
+      spec: {
+        started: true,
+        template: {
+          attributes: { [AGENT_SANDBOX_WORKLOAD_KIND_ATTRIBUTE]: AGENT_SANDBOX_WORKLOAD_KIND },
+          components: [],
+        },
+      },
+      status: { phase: 'Running', devworkspaceId: 'test-devworkspace-id' },
+    } as devfileApi.DevWorkspace;
+  }
+
+  function buildRegularDevWorkspace(name: string, ns: string): devfileApi.DevWorkspace {
     return {
       apiVersion: 'workspace.devfile.io/v1alpha2',
       kind: 'DevWorkspace',
@@ -71,8 +93,12 @@ describe('subscribeAgentSandboxWatch', () => {
     return listener;
   }
 
+  function subscribe(): void {
+    subscribeAgentSandboxWatch(namespace, agentName, onDevWorkspaceChange, onDevWorkspaceDeleted);
+  }
+
   it('should register a DEV_WORKSPACE channel message listener once', () => {
-    subscribeAgentSandboxWatch(namespace, agentName, onDevWorkspaceChange);
+    subscribe();
 
     expect(container.get).toHaveBeenCalledWith(WebsocketClient);
     expect(addChannelMessageListener).toHaveBeenCalledTimes(1);
@@ -84,7 +110,7 @@ describe('subscribeAgentSandboxWatch', () => {
   });
 
   it('should forward a matching devworkspace to the callback', () => {
-    subscribeAgentSandboxWatch(namespace, agentName, onDevWorkspaceChange);
+    subscribe();
     const listener = getRegisteredListener();
 
     const devWorkspace = buildDevWorkspace(agentName, namespace);
@@ -92,10 +118,11 @@ describe('subscribeAgentSandboxWatch', () => {
 
     expect(onDevWorkspaceChange).toHaveBeenCalledTimes(1);
     expect(onDevWorkspaceChange).toHaveBeenCalledWith(devWorkspace);
+    expect(onDevWorkspaceDeleted).not.toHaveBeenCalled();
   });
 
   it('should forward a just added matching devworkspace to the callback', () => {
-    subscribeAgentSandboxWatch(namespace, agentName, onDevWorkspaceChange);
+    subscribe();
     const listener = getRegisteredListener();
 
     const devWorkspace = buildDevWorkspace(agentName, namespace);
@@ -105,7 +132,7 @@ describe('subscribeAgentSandboxWatch', () => {
   });
 
   it('should not forward a devworkspace with a different name', () => {
-    subscribeAgentSandboxWatch(namespace, agentName, onDevWorkspaceChange);
+    subscribe();
     const listener = getRegisteredListener();
 
     listener(
@@ -113,10 +140,11 @@ describe('subscribeAgentSandboxWatch', () => {
     );
 
     expect(onDevWorkspaceChange).not.toHaveBeenCalled();
+    expect(onDevWorkspaceDeleted).not.toHaveBeenCalled();
   });
 
   it('should not forward a devworkspace from a different namespace', () => {
-    subscribeAgentSandboxWatch(namespace, agentName, onDevWorkspaceChange);
+    subscribe();
     const listener = getRegisteredListener();
 
     listener(
@@ -124,21 +152,58 @@ describe('subscribeAgentSandboxWatch', () => {
     );
 
     expect(onDevWorkspaceChange).not.toHaveBeenCalled();
+    expect(onDevWorkspaceDeleted).not.toHaveBeenCalled();
   });
 
-  it('should not forward a deleted devworkspace', () => {
-    subscribeAgentSandboxWatch(namespace, agentName, onDevWorkspaceChange);
+  it('should not forward a regular devworkspace with a colliding name', () => {
+    subscribe();
     const listener = getRegisteredListener();
 
     listener(
-      buildMessage(api.webSocket.EventPhase.DELETED, buildDevWorkspace(agentName, namespace)),
+      buildMessage(
+        api.webSocket.EventPhase.MODIFIED,
+        buildRegularDevWorkspace(agentName, namespace),
+      ),
     );
 
+    expect(onDevWorkspaceChange).not.toHaveBeenCalled();
+    expect(onDevWorkspaceDeleted).not.toHaveBeenCalled();
+  });
+
+  it('should not forward the deletion of a regular devworkspace with a colliding name', () => {
+    subscribe();
+    const listener = getRegisteredListener();
+
+    listener(
+      buildMessage(
+        api.webSocket.EventPhase.DELETED,
+        buildRegularDevWorkspace(agentName, namespace),
+      ),
+    );
+
+    expect(onDevWorkspaceChange).not.toHaveBeenCalled();
+    expect(onDevWorkspaceDeleted).not.toHaveBeenCalled();
+  });
+
+  it('should forward a deleted devworkspace to the delete callback', () => {
+    subscribe();
+    const listener = getRegisteredListener();
+
+    const devWorkspace = buildDevWorkspace(agentName, namespace);
+    listener(buildMessage(api.webSocket.EventPhase.DELETED, devWorkspace));
+
+    expect(onDevWorkspaceDeleted).toHaveBeenCalledTimes(1);
+    expect(onDevWorkspaceDeleted).toHaveBeenCalledWith(devWorkspace);
     expect(onDevWorkspaceChange).not.toHaveBeenCalled();
   });
 
   it('should remove the registered listener exactly once on unsubscribe', () => {
-    const handle = subscribeAgentSandboxWatch(namespace, agentName, onDevWorkspaceChange);
+    const handle = subscribeAgentSandboxWatch(
+      namespace,
+      agentName,
+      onDevWorkspaceChange,
+      onDevWorkspaceDeleted,
+    );
     const listener = getRegisteredListener();
 
     handle.unsubscribe();

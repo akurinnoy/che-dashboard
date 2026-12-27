@@ -39,6 +39,15 @@ export const AGENT_SANDBOX_POD_ANNOTATION =
   'controller.devfile.io/openshell-sandbox';
 
 /**
+ * The annotation telling the sandbox controller to skip the gateway cleanup
+ * when the sandbox is deleted. It is the explicit operator-side escape hatch:
+ * the dashboard sets it on the DevWorkspace only when the client explicitly
+ * asks for it, right before the sandbox is deleted.
+ */
+export const AGENT_SANDBOX_SKIP_CLEANUP_ANNOTATION =
+  'controller.devfile.io/openshell-skip-cleanup';
+
+/**
  * The lifecycle status of an agent sandbox.
  */
 export enum AgentSandboxStatus {

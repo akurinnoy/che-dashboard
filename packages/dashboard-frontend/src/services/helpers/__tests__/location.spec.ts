@@ -16,6 +16,8 @@ import { ROUTE } from '@/Routes';
 import {
   buildAgentSpaceCreateLocation,
   buildAgentSpaceDetailsLocation,
+  buildAgentSpaceDetailsTabLocation,
+  buildAgentSpaceListLocation,
   buildWorkspaceDetailsLocation,
   toHref,
 } from '@/services/helpers/location';
@@ -44,6 +46,10 @@ describe('location', () => {
 });
 
 describe('agent space locations', () => {
+  test('buildAgentSpaceListLocation', () => {
+    expect(buildAgentSpaceListLocation()).toEqual('/agents');
+  });
+
   test('buildAgentSpaceCreateLocation', () => {
     expect(buildAgentSpaceCreateLocation()).toEqual('/agents/create');
     expect(buildAgentSpaceCreateLocation()).toEqual(ROUTE.AGENT_SPACE_CREATE);
@@ -55,7 +61,17 @@ describe('agent space locations', () => {
     );
   });
 
+  test('buildAgentSpaceDetailsTabLocation', () => {
+    expect(buildAgentSpaceDetailsTabLocation('user-che', 'agent-sandbox', 'events')).toEqual(
+      '/agents/user-che/agent-sandbox/events',
+    );
+  });
+
   test('ROUTE.AGENT_SPACE_DETAILS', () => {
     expect(ROUTE.AGENT_SPACE_DETAILS).toEqual('/agents/:namespace/:agentName');
+  });
+
+  test('ROUTE.AGENT_SPACE_DETAILS_TAB', () => {
+    expect(ROUTE.AGENT_SPACE_DETAILS_TAB).toEqual('/agents/:namespace/:agentName/:tabId');
   });
 });

@@ -439,6 +439,15 @@ export const agentSandboxCreateSchema: JSONSchema7 = {
   },
 };
 
+// The delete escape hatch is opt-in: only the literal 'true' is accepted, so
+// any other value fails validation with a 400 instead of being ignored.
+export const agentSandboxDeleteQuerySchema: JSONSchema7 = {
+  type: 'object',
+  properties: {
+    skipCleanup: { type: 'string', enum: ['true'] },
+  },
+};
+
 export const namespacedTemplateSchema: JSONSchema7 = {
   type: 'object',
   properties: {
