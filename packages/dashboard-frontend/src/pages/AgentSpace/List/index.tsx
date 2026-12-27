@@ -202,6 +202,7 @@ export class AgentSpaceList extends React.PureComponent<Props, State> {
   }
 
   private cancelAction(): void {
+    this.actionRequestToken++;
     this.setState({
       pendingAction: undefined,
       pendingDevworkspace: undefined,
@@ -276,6 +277,7 @@ export class AgentSpaceList extends React.PureComponent<Props, State> {
   }
 
   private cancelDelete(): void {
+    this.deleteRequestToken++;
     this.setState({
       pendingDeleteDevworkspace: undefined,
       isDeletePending: false,

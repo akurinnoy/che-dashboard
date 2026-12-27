@@ -847,6 +847,102 @@ describe('AgentSpaceList', () => {
     ).toBeInTheDocument();
   });
 
+  it('should keep the reopened delete modal of the same agent intact when a canceled delete rejects late', async () => {
+    jest.mocked(listAgentSandboxes).mockResolvedValue([buildStoppedListEntry()]);
+    let rejectDelete!: (reason: Error) => void;
+    jest
+      .mocked(deleteAgentSandbox)
+      .mockImplementationOnce(
+        () => new Promise<void>((_resolve, reject) => (rejectDelete = reject)),
+      );
+
+    renderComponent(true);
+
+    await waitFor(() => expect(screen.getByRole('grid')).toBeInTheDocument());
+
+    // start the agent delete and cancel it while it hangs
+    const kebab = () => buildKebabToggle('agent-sandbox-abcd1234');
+    fireEvent.click(kebab());
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+    const firstDialog = screen.getByRole('dialog', { name: 'Delete agent?' });
+    fireEvent.click(within(firstDialog).getByRole('button', { name: 'Delete' }));
+    await waitFor(() =>
+      expect(deleteAgentSandbox).toHaveBeenCalledWith(namespace, 'agent-sandbox-abcd1234', false),
+    );
+    fireEvent.click(within(firstDialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    // reopen the same agent's delete modal without confirming it
+    fireEvent.click(kebab());
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+    const reopenedDialog = screen.getByRole('dialog', { name: 'Delete agent?' });
+    expect(within(reopenedDialog).getByText(/agent-sandbox-abcd1234/)).toBeInTheDocument();
+    expect(within(reopenedDialog).getByRole('button', { name: 'Delete' })).toBeEnabled();
+
+    await act(async () => {
+      rejectDelete(
+        new Error(
+          "Failed to delete the agent sandbox 'agent-sandbox-abcd1234'. The gateway is unreachable.",
+        ),
+      );
+    });
+
+    const liveDialog = screen.getByRole('dialog', { name: 'Delete agent?' });
+    expect(
+      within(liveDialog).getByText(
+        "Are you sure you want to delete the agent 'agent-sandbox-abcd1234'?",
+      ),
+    ).toBeInTheDocument();
+    expect(within(liveDialog).getByRole('button', { name: 'Delete' })).toBeEnabled();
+    expect(screen.queryByTestId('agent-delete-error')).toBeNull();
+    expect(
+      screen.getByRole('row', { name: /agent-sandbox-abcd1234/, hidden: true }),
+    ).toBeInTheDocument();
+  });
+
+  it('should keep the reopened delete modal of the same agent intact when a canceled delete resolves late', async () => {
+    jest.mocked(listAgentSandboxes).mockResolvedValue([buildStoppedListEntry()]);
+    let resolveDelete!: () => void;
+    jest
+      .mocked(deleteAgentSandbox)
+      .mockImplementationOnce(() => new Promise<void>(resolve => (resolveDelete = resolve)));
+
+    renderComponent(true);
+
+    await waitFor(() => expect(screen.getByRole('grid')).toBeInTheDocument());
+
+    // start the agent delete and cancel it while it hangs
+    const kebab = () => buildKebabToggle('agent-sandbox-abcd1234');
+    fireEvent.click(kebab());
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+    const firstDialog = screen.getByRole('dialog', { name: 'Delete agent?' });
+    fireEvent.click(within(firstDialog).getByRole('button', { name: 'Delete' }));
+    await waitFor(() =>
+      expect(deleteAgentSandbox).toHaveBeenCalledWith(namespace, 'agent-sandbox-abcd1234', false),
+    );
+    fireEvent.click(within(firstDialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    // reopen the same agent's delete modal without confirming it
+    fireEvent.click(kebab());
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+    const reopenedDialog = screen.getByRole('dialog', { name: 'Delete agent?' });
+    expect(within(reopenedDialog).getByText(/agent-sandbox-abcd1234/)).toBeInTheDocument();
+    expect(within(reopenedDialog).getByRole('button', { name: 'Delete' })).toBeEnabled();
+
+    await act(async () => {
+      resolveDelete();
+    });
+
+    const liveDialog = screen.getByRole('dialog', { name: 'Delete agent?' });
+    expect(within(liveDialog).getByText(/agent-sandbox-abcd1234/)).toBeInTheDocument();
+    expect(within(liveDialog).getByRole('button', { name: 'Delete' })).toBeEnabled();
+    expect(screen.queryByTestId('agent-delete-error')).toBeNull();
+    // the row is gone because the first delete did succeed, but the reopened
+    // modal must stay open and untouched
+    expect(screen.queryByRole('row', { name: /agent-sandbox-abcd1234/, hidden: true })).toBeNull();
+  });
+
   function buildKebabToggle(agentName: string): HTMLButtonElement {
     const row = screen.getByRole('row', { name: new RegExp(agentName) });
     return within(row).getByRole('button', { name: `Actions for ${agentName}` });
