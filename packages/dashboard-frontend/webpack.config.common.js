@@ -54,6 +54,15 @@ const config = {
       maxInitialRequests: 30,
       minChunks: 1,
       cacheGroups: {
+        // keep the terminal packages out of the initial vendor bundle:
+        // they are loaded on demand from a single async chunk
+        xterm: {
+          name: 'terminal',
+          test: /[\\/]node_modules[\\/]@xterm[\\/]/,
+          chunks: 'async',
+          priority: 10,
+          enforce: true,
+        },
         vendors: {
           name: 'vendors',
           test: /[\\/]node_modules[\\/]/,

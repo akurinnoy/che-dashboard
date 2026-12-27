@@ -206,5 +206,11 @@ describe('Route Registration Integration Tests', () => {
       expect(routes).toContain('/usage (GET, HEAD)');
       expect(routes).toContain('/quota (GET, HEAD)');
     });
+
+    it('should list the agent sandbox exec route in routes tree', () => {
+      const routes = app.printRoutes({ commonPrefix: false });
+
+      expect(routes).toContain('/agent-sandbox/exec');
+    });
   });
 });

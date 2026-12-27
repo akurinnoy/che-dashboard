@@ -43,6 +43,8 @@
     "@uiw/codemirror-theme-github": "^4.25.4",
     "@uiw/codemirror-themes": "^4.25.4",
     "@uiw/react-codemirror": "4.23.5",
+    "@xterm/addon-fit": "^0.10.0",
+    "@xterm/xterm": "^5.5.0",
     "buffer": "^6.0.3",
     "cron-parser": "^5.5.0",
     "cronstrue": "^3.13.0",
