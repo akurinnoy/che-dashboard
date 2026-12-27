@@ -17,6 +17,7 @@ import AgentImportFromGit from '@/components/AgentSpace/ImportFromGit';
 
 describe('AgentImportFromGit', () => {
   let onCreate: jest.Mock;
+  let onLocationChange: jest.Mock;
 
   function renderComponent(
     props: { isCreating?: boolean; errorMessage?: string | undefined } = {},
@@ -27,6 +28,7 @@ describe('AgentImportFromGit', () => {
         isCreating={isCreating}
         errorMessage={errorMessage}
         onCreate={onCreate}
+        onLocationChange={onLocationChange}
       />,
     );
   }
@@ -37,6 +39,7 @@ describe('AgentImportFromGit', () => {
 
   beforeEach(() => {
     onCreate = jest.fn();
+    onLocationChange = jest.fn();
   });
 
   afterEach(() => {
@@ -71,6 +74,12 @@ describe('AgentImportFromGit', () => {
     const alert = screen.getByTestId('agent-git-repo-error');
     expect(alert).toBeInTheDocument();
     expect(alert).toHaveTextContent('repo problem');
+  });
+
+  test('editing the location calls onLocationChange', () => {
+    renderComponent();
+    typeLocation('https://github.com/org/repo');
+    expect(onLocationChange).toHaveBeenCalledWith('https://github.com/org/repo');
   });
 
   test('isCreating disables the create button even with a valid URL', () => {

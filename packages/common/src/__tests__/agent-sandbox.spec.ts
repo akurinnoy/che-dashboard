@@ -103,6 +103,10 @@ describe('AgentSandboxErrorCode', () => {
 });
 
 describe('Agent sandbox DTOs', () => {
+  // Compile-time only: the literals below must type-check against the DTOs —
+  // ts-jest fails this suite when a DTO shape drifts. Runtime expect() calls
+  // on local literals would only assert them against themselves; the wire
+  // contract is pinned by the backend route validation tests.
   test('DTOs accept the documented shapes', () => {
     const createRequest: AgentSandboxCreateRequest = {
       providerName: 'openai',
@@ -132,13 +136,13 @@ describe('Agent sandbox DTOs', () => {
       message: 'the agent sandbox feature is disabled',
     };
 
-    expect(createRequest.providerName).toBe('openai');
-    expect(statusInfo.status).toBe(AgentSandboxStatus.FAILED);
-    expect(sandbox.devWorkspace).toBeDefined();
-    expect(list.items).toHaveLength(1);
-    expect(errorResponse.code).toBe(
-      AgentSandboxErrorCode.AGENT_SANDBOX_DISABLED,
-    );
+    expect([
+      createRequest,
+      statusInfo,
+      sandbox,
+      list,
+      errorResponse,
+    ]).toBeDefined();
   });
 
   test('the create request accepts an empty /sandbox with no project', () => {
@@ -146,7 +150,6 @@ describe('Agent sandbox DTOs', () => {
       providerName: 'openai',
     };
 
-    expect(createRequest.providerName).toBe('openai');
-    expect(createRequest.project).toBeUndefined();
+    expect(createRequest).toBeDefined();
   });
 });

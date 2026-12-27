@@ -18,7 +18,10 @@ import { ValidatedOptions } from '@patternfly/react-core';
  * An empty or whitespace-only location is left unvalidated (`default`) so the
  * create button is simply disabled, while anything non-empty that is not a
  * parseable `https://` URL — including `http://`, `ssh://` and `git@host:`
- * forms — is rejected.
+ * forms — is rejected. A URL carrying userinfo (`https://user@host` or
+ * `https://user:pass@host`) is rejected too: credentials in the URL would be
+ * embedded verbatim into the sandbox devfile's git remote, where anyone able
+ * to read the DevWorkspace could extract them.
  */
 export function validatePublicHttpsLocation(location: string): ValidatedOptions {
   const trimmed = location.trim();
@@ -28,7 +31,7 @@ export function validatePublicHttpsLocation(location: string): ValidatedOptions 
 
   try {
     const url = new URL(trimmed);
-    if (url.protocol === 'https:') {
+    if (url.protocol === 'https:' && url.username === '' && url.password === '') {
       return ValidatedOptions.success;
     }
   } catch {

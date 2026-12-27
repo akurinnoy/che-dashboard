@@ -13,31 +13,29 @@
 import { helpers } from '@eclipse-che/common';
 import { Alert, AlertVariant, PageSection, Title } from '@patternfly/react-core';
 import React from 'react';
-import { connect, ConnectedProps } from 'react-redux';
-import { NavigateFunction } from 'react-router-dom';
 
 import Head from '@/components/Head';
-import { ROUTE } from '@/Routes';
 import {
   AgentSandboxWatchHandle,
   subscribeAgentSandboxWatch,
 } from '@/services/agentSpace/agentSandboxWatch';
 import { getAgentSandbox } from '@/services/backend-client/agentSandboxApi';
 import devfileApi from '@/services/devfileApi';
-import { RootState } from '@/store';
-import { selectAgentSandboxEnabled } from '@/store/ClusterConfig/selectors';
 
 type Props = {
-  navigate: NavigateFunction;
   namespace: string;
   agentName: string;
-} & MappedProps;
+};
 
 type State = {
   devworkspace: devfileApi.DevWorkspace | undefined;
   error: string | undefined;
 };
 
+/**
+ * The flag-off gate lives on the route (AgentSpaceGate), which unmounts this
+ * page when the feature is turned off — including on mid-session flips.
+ */
 export class AgentSpaceDetails extends React.PureComponent<Props, State> {
   state: State = {
     devworkspace: undefined,
@@ -50,11 +48,6 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
   private watchDeliveredUpdate = false;
 
   public componentDidMount(): void {
-    if (!this.props.agentSandboxEnabled) {
-      this.props.navigate(ROUTE.HOME);
-      return;
-    }
-
     const { namespace, agentName } = this.props;
     this.watchHandle = subscribeAgentSandboxWatch(namespace, agentName, devworkspace => {
       this.watchDeliveredUpdate = true;
@@ -103,12 +96,4 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
   }
 }
 
-const mapStateToProps = (state: RootState) => ({
-  agentSandboxEnabled: selectAgentSandboxEnabled(state),
-});
-
-const connector = connect(mapStateToProps);
-
-type MappedProps = ConnectedProps<typeof connector>;
-
-export default connector(AgentSpaceDetails);
+export default AgentSpaceDetails;

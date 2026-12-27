@@ -13,6 +13,7 @@
 import common from '@eclipse-che/common';
 
 import { DEVWORKSPACE_UPDATING_TIMESTAMP_ANNOTATION } from '@/services/devfileApi/devWorkspace/metadata';
+import { isAgentSandboxWorkspace } from '@/services/helpers/devworkspace';
 import { AppThunk } from '@/store';
 import { selectDefaultNamespace } from '@/store/InfrastructureNamespaces';
 import { verifyAuthorized } from '@/store/SanityCheck';
@@ -33,12 +34,16 @@ export const requestWorkspaces = (): AppThunk => async (dispatch, getState) => {
 
     const defaultKubernetesNamespace = selectDefaultNamespace(getState());
     const defaultNamespace = defaultKubernetesNamespace.name;
-    const { workspaces, resourceVersion } = defaultNamespace
+    const { workspaces: allWorkspaces, resourceVersion } = defaultNamespace
       ? await getDevWorkspaceClient().getAllWorkspaces(defaultNamespace)
       : {
           workspaces: [],
           resourceVersion: '',
         };
+
+    // Agent sandboxes are tracked through their own flow — they must not
+    // enter the workspaces store or its sidebar counts.
+    const workspaces = allWorkspaces.filter(workspace => !isAgentSandboxWorkspace(workspace));
 
     dispatch(devWorkspacesReceiveAction({ workspaces, resourceVersion }));
     dispatch(devWorkspacesUpdateStartedAction(workspaces));

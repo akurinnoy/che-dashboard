@@ -40,6 +40,7 @@ const HarnessSelector: React.FunctionComponent<Props> = ({
   const [isOpen, setIsOpen] = React.useState<boolean>(false);
 
   const selectedHarness = harnesses.find(harness => harness.id === selectedHarnessId);
+  const hasHarnesses = harnesses.length > 0;
 
   const handleSelect = (harnessId: string): void => {
     setIsOpen(false);
@@ -54,11 +55,12 @@ const HarnessSelector: React.FunctionComponent<Props> = ({
           id="agent-harness-toggle"
           ref={toggleRef}
           isFullWidth
+          isDisabled={!hasHarnesses}
           onClick={() => setIsOpen(!isOpen)}
           isExpanded={isOpen}
           data-testid="agent-harness-toggle"
         >
-          {selectedHarness?.label || ''}
+          {selectedHarness?.label || (hasHarnesses ? '' : 'No harnesses available')}
         </MenuToggle>
       )}
       onOpenChange={setIsOpen}

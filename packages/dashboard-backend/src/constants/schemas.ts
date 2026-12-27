@@ -419,7 +419,13 @@ export const agentSandboxCreateSchema: JSONSchema7 = {
           type: 'string',
           minLength: 1,
           maxLength: 2048,
-          pattern: '^https?://',
+          // The URL is embedded verbatim into the devfile's git remote, so
+          // anything a reader of the DevWorkspace could extract credentials
+          // from is rejected here: plain http, and an authority carrying
+          // userinfo ("user[:pass]@host" — "@" before the first "/", "?"
+          // or "#"), plus an empty host. This schema is the enforcement
+          // point; the resolver pre-flight in the UI is a UX nicety only.
+          pattern: '^https://[^/?#@]+(?:[/?#]|$)',
         },
         // Revision flows into a git checkout, so the charset is deliberately
         // restricted: the first character must be alphanumeric (no leading "-").

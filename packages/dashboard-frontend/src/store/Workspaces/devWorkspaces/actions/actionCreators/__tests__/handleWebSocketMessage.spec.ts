@@ -10,7 +10,12 @@
  *   Red Hat, Inc. - initial API and implementation
  */
 
-import { api, DEVWORKSPACE_BACKUP_ANNOTATIONS } from '@eclipse-che/common';
+import {
+  AGENT_SANDBOX_WORKLOAD_KIND,
+  AGENT_SANDBOX_WORKLOAD_KIND_ATTRIBUTE,
+  api,
+  DEVWORKSPACE_BACKUP_ANNOTATIONS,
+} from '@eclipse-che/common';
 
 import { container } from '@/inversify.config';
 import { WebsocketClient } from '@/services/backend-client/websocketClient';
@@ -127,6 +132,58 @@ describe('devWorkspaces, actions', () => {
           spec: { started: false, template: {} },
         }),
       );
+    });
+
+    it('should not dispatch an agent sandbox added event into the workspaces store', async () => {
+      const workspace = {
+        metadata: { uid: 'sandbox-uid', name: 'agent-sandbox-1' },
+        spec: {
+          started: true,
+          template: {
+            attributes: {
+              [AGENT_SANDBOX_WORKLOAD_KIND_ATTRIBUTE]: AGENT_SANDBOX_WORKLOAD_KIND,
+            },
+          },
+        },
+      } as devfileApi.DevWorkspace;
+      const message: api.webSocket.DevWorkspaceMessage = {
+        eventPhase: api.webSocket.EventPhase.ADDED,
+        devWorkspace: workspace,
+      };
+
+      jest.spyOn(devfileApiService, 'isDevWorkspace').mockReturnValueOnce(true);
+      (api.webSocket.isDevWorkspaceMessage as unknown as jest.Mock).mockReturnValueOnce(true);
+
+      await store.dispatch(handleWebSocketMessage(message));
+
+      const actions = store.getActions();
+      expect(actions).toHaveLength(0);
+    });
+
+    it('should not dispatch an agent sandbox modified event into the workspaces store', async () => {
+      const workspace = {
+        metadata: { uid: 'sandbox-uid', name: 'agent-sandbox-1', resourceVersion: '2' },
+        spec: {
+          started: true,
+          template: {
+            attributes: {
+              [AGENT_SANDBOX_WORKLOAD_KIND_ATTRIBUTE]: AGENT_SANDBOX_WORKLOAD_KIND,
+            },
+          },
+        },
+      } as devfileApi.DevWorkspace;
+      const message: api.webSocket.DevWorkspaceMessage = {
+        eventPhase: api.webSocket.EventPhase.MODIFIED,
+        devWorkspace: workspace,
+      };
+
+      jest.spyOn(devfileApiService, 'isDevWorkspace').mockReturnValueOnce(true);
+      (api.webSocket.isDevWorkspaceMessage as unknown as jest.Mock).mockReturnValueOnce(true);
+
+      await store.dispatch(handleWebSocketMessage(message));
+
+      const actions = store.getActions();
+      expect(actions).toHaveLength(0);
     });
 
     it('should handle dev workspace modified event and update workspace', async () => {

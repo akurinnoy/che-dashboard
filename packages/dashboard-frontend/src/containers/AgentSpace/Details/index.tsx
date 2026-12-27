@@ -11,19 +11,12 @@
  */
 
 import React from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 
 import AgentSpaceDetails from '@/pages/AgentSpace/Details';
 
 export default function AgentSpaceDetailsContainer(): React.ReactElement {
-  const navigate = useNavigate();
   const { namespace, agentName } = useParams<'namespace' | 'agentName'>();
 
-  return (
-    <AgentSpaceDetails
-      navigate={navigate}
-      namespace={namespace ?? ''}
-      agentName={agentName ?? ''}
-    />
-  );
+  return <AgentSpaceDetails namespace={namespace ?? ''} agentName={agentName ?? ''} />;
 }

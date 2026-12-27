@@ -37,6 +37,10 @@ export class AgentSamplesList extends React.PureComponent<Props> {
     return `agent-sample-card-${sample.id}`;
   }
 
+  private getCardTitleId(sample: AgentSample): string {
+    return `agent-sample-card-${sample.id}-title`;
+  }
+
   private handleSampleClick(sample: AgentSample): void {
     if (this.props.isCreating) {
       return;
@@ -67,15 +71,19 @@ export class AgentSamplesList extends React.PureComponent<Props> {
         data-testid="agent-sample-card"
       >
         {/* PF v6: clickable-only cards require selectableActions with an aria label
-            and must not use CardHeader.actions (use CardTitle for badges instead). */}
+            and must not use CardHeader.actions (use CardTitle for badges instead).
+            The hidden input is labelled by the title so its accessible name is
+            the sample title rather than the whole card text. */}
         <CardHeader
           selectableActions={{
-            selectableActionAriaLabelledby: this.getCardId(sample),
+            selectableActionAriaLabelledby: this.getCardTitleId(sample),
             name: 'agent-sample-cards',
             isHidden: true,
           }}
         >
-          <CardTitle component="h4">{sample.title}</CardTitle>
+          <CardTitle component="h4" id={this.getCardTitleId(sample)}>
+            {sample.title}
+          </CardTitle>
         </CardHeader>
         <CardBody>{sample.description}</CardBody>
       </Card>
