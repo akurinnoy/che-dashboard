@@ -14,7 +14,7 @@ import React from 'react';
 import { Provider } from 'react-redux';
 import renderer, { ReactTestRendererJSON } from 'react-test-renderer';
 
-import { WorkspaceStatusLabel } from '@/components/Workspace/Status/Label';
+import { WorkspaceStatusLabel } from '@/components/Workspaces/Workspace/Status/Label';
 import { BRANDING_DEFAULT } from '@/services/bootstrap/branding.constant';
 import { DevWorkspaceStatus, WorkspaceStatus } from '@/services/helpers/types';
 import { MockStoreBuilder } from '@/store/__mocks__/mockStore';

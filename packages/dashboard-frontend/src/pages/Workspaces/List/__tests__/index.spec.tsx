@@ -28,7 +28,7 @@ jest.mock('@/components/Head', () => {
   FakeHead.displayName = 'fake-Head';
   return FakeHead;
 });
-jest.mock('@/components/Workspace/Status/Indicator');
+jest.mock('@/components/Workspaces/Workspace/Status/Indicator');
 jest.mock('@/contexts/WorkspaceActions');
 jest.mock('@/contexts/WorkspaceActions/BulkDeleteButton');
 jest.mock('@/contexts/WorkspaceActions/Dropdown');

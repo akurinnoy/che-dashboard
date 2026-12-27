@@ -14,10 +14,13 @@ import React, { useEffect, useRef } from 'react';
 import { connect, ConnectedProps } from 'react-redux';
 
 import { CheTooltip } from '@/components/CheTooltip';
-import { getSccMismatchTooltip, useStatusIcon } from '@/components/Workspace/Status/getStatusIcon';
-import styles from '@/components/Workspace/Status/index.module.css';
 import { enqueueAnnouncement } from '@/components/WorkspaceProgress/StepTitle/announceQueue';
 import { useAnnounceOnChange } from '@/components/WorkspaceProgress/StepTitle/useAnnounceOnChange';
+import {
+  getSccMismatchTooltip,
+  useStatusIcon,
+} from '@/components/Workspaces/Workspace/Status/getStatusIcon';
+import styles from '@/components/Workspaces/Workspace/Status/index.module.css';
 import { hasSccMismatch } from '@/services/helpers/sccMismatch';
 import {
   DeprecatedWorkspaceStatus,

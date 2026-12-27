@@ -24,7 +24,7 @@ import { constructWorkspace } from '@/services/workspace-adapter';
 import { DevWorkspaceBuilder } from '@/store/__mocks__/devWorkspaceBuilder';
 import { MockStoreBuilder } from '@/store/__mocks__/mockStore';
 
-jest.mock('@/components/Workspace/Status/Indicator');
+jest.mock('@/components/Workspaces/Workspace/Status/Indicator');
 jest.mock('@/Layout/Navigation/RecentItem/WorkspaceActions');
 
 const { createSnapshot, renderComponent } = getComponentRenderer(getComponent);

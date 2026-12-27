@@ -20,7 +20,7 @@ import { Link } from 'react-router-dom';
 import { AiToolIcon } from '@/components/AiToolIcon';
 import { BackupStatusBadge } from '@/components/BackupStatusBadge';
 import { EditorIcon, getEditorName } from '@/components/EditorIcon';
-import { WorkspaceStatusIndicator } from '@/components/Workspace/Status/Indicator';
+import { WorkspaceStatusIndicator } from '@/components/Workspaces/Workspace/Status/Indicator';
 import { WorkspaceActionsConsumer } from '@/contexts/WorkspaceActions';
 import { WorkspaceActionsDropdown } from '@/contexts/WorkspaceActions/Dropdown';
 import { container } from '@/inversify.config';

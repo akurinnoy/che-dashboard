@@ -18,8 +18,8 @@ import {
 } from '@patternfly/react-icons';
 import React from 'react';
 
-import styles from '@/components/Workspace/Status/index.module.css';
-import { StoppedIcon } from '@/components/Workspace/Status/StoppedIcon';
+import styles from '@/components/Workspaces/Workspace/Status/index.module.css';
+import { StoppedIcon } from '@/components/Workspaces/Workspace/Status/StoppedIcon';
 import { useTheme } from '@/contexts/ThemeContext';
 import { SCC_MISMATCH_WARNING_MESSAGE } from '@/services/helpers/sccMismatch';
 import { DevWorkspaceStatus, WorkspaceStatus } from '@/services/helpers/types';
