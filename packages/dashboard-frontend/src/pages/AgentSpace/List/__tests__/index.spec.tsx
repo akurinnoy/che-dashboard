@@ -147,6 +147,60 @@ describe('AgentSpaceList', () => {
     expect(listAgentSandboxes).toHaveBeenCalledTimes(1);
   });
 
+  it('should apply the retry result when a watch event lands together with the retry click', async () => {
+    jest.mocked(listAgentSandboxes).mockRejectedValue(new Error('Failed to list agent sandboxes.'));
+
+    renderComponent(true);
+
+    await waitFor(() => expect(screen.getByTestId('agents-list-error')).toBeInTheDocument());
+
+    jest.mocked(listAgentSandboxes).mockResolvedValue([buildListEntry()]);
+    const watchDeletedCallback = jest.mocked(subscribeAgentSandboxesWatch).mock.calls[0][2];
+    act(() => {
+      watchDeletedCallback(buildDevWorkspace());
+      fireEvent.click(screen.getByRole('button', { name: /retry/i }));
+    });
+
+    await waitFor(() => expect(screen.getByRole('grid')).toBeInTheDocument());
+    expect(screen.queryByTestId('agents-list-loading')).toBeNull();
+    expect(screen.queryByTestId('agents-list-error')).toBeNull();
+  });
+
+  it('should show the retry failure when a watch event lands together with the retry click', async () => {
+    jest.mocked(listAgentSandboxes).mockRejectedValue(new Error('First failure.'));
+
+    renderComponent(true);
+
+    await waitFor(() => expect(screen.getByTestId('agents-list-error')).toBeInTheDocument());
+
+    jest.mocked(listAgentSandboxes).mockRejectedValue(new Error('Second failure.'));
+    const watchDeletedCallback = jest.mocked(subscribeAgentSandboxesWatch).mock.calls[0][2];
+    act(() => {
+      watchDeletedCallback(buildDevWorkspace());
+      fireEvent.click(screen.getByRole('button', { name: /retry/i }));
+    });
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agents-list-error')).toHaveTextContent('Second failure.'),
+    );
+    expect(screen.queryByTestId('agents-list-loading')).toBeNull();
+  });
+
+  it('should clear the error alert when a watch event delivers an update', async () => {
+    jest.mocked(listAgentSandboxes).mockRejectedValue(new Error('Failed to list agent sandboxes.'));
+
+    renderComponent(true);
+
+    await waitFor(() => expect(screen.getByTestId('agents-list-error')).toBeInTheDocument());
+
+    const watchDeletedCallback = jest.mocked(subscribeAgentSandboxesWatch).mock.calls[0][2];
+    act(() => {
+      watchDeletedCallback(buildDevWorkspace());
+    });
+
+    await waitFor(() => expect(screen.queryByTestId('agents-list-error')).toBeNull());
+  });
+
   it('should remove a deleted agent delivered by the watch', async () => {
     jest.mocked(listAgentSandboxes).mockResolvedValue([buildListEntry()]);
 

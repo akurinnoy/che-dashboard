@@ -57,7 +57,11 @@ export class AgentSpaceList extends React.PureComponent<Props, State> {
 
   private watchHandle: AgentSandboxesWatchHandle | undefined;
   private isUnmounted = false;
-  /** Whether the watch already delivered a live update; once true, the initial fetch result is stale and ignored. */
+  /**
+   * Whether a watch event delivered a live update while the current fetch was in
+   * flight; the fetch result is then stale and ignored. Reset at the start of
+   * every fetch so a user-triggered retry always applies its own result.
+   */
   private watchDeliveredUpdate = false;
   /**
    * Placeholder row actions: the start, stop, delete, and open behavior is
@@ -93,6 +97,7 @@ export class AgentSpaceList extends React.PureComponent<Props, State> {
 
   private fetchAgents(): void {
     const { defaultNamespace } = this.props;
+    this.watchDeliveredUpdate = false;
     this.setState({ isLoading: true, error: undefined });
 
     listAgentSandboxes(defaultNamespace)
@@ -129,6 +134,7 @@ export class AgentSpaceList extends React.PureComponent<Props, State> {
     this.setState(prevState => ({
       agents: prevState.agents.filter(agent => agent.metadata.uid !== devworkspace.metadata.uid),
       isLoading: false,
+      error: undefined,
     }));
   }
 
