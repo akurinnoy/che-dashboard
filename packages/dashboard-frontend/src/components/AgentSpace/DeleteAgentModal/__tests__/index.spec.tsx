@@ -55,6 +55,13 @@ describe('DeleteAgentModal', () => {
     expect(within(dialog).getByText(/stopped and deleted/i)).toBeInTheDocument();
   });
 
+  test('renders the warning icon next to the delete title', () => {
+    renderComponent(buildStoppedDevWorkspace(), false, undefined);
+
+    const dialog = screen.getByRole('dialog', { name: 'Delete agent?' });
+    expect(dialog.querySelector('.pf-v6-c-modal-box__title-icon')).toBeInTheDocument();
+  });
+
   test('shows the skip-cleanup checkbox unchecked by default with the annotation in its label', () => {
     renderComponent(buildStoppedDevWorkspace(), false, undefined);
 

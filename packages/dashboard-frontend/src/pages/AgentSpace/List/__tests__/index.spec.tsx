@@ -10,7 +10,11 @@
  *   Red Hat, Inc. - initial API and implementation
  */
 
-import { AgentSandboxStatus } from '@eclipse-che/common';
+import {
+  AGENT_SANDBOX_WORKLOAD_KIND,
+  AGENT_SANDBOX_WORKLOAD_KIND_ATTRIBUTE,
+  AgentSandboxStatus,
+} from '@eclipse-che/common';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import React from 'react';
 import { Provider } from 'react-redux';
@@ -228,6 +232,55 @@ describe('AgentSpaceList', () => {
       expect(screen.getByRole('heading', { name: 'No agents' })).toBeInTheDocument(),
     );
     expect(screen.queryByRole('grid')).toBeNull();
+  });
+
+  it('should drive the full lifecycle through the watch without re-fetching', async () => {
+    jest.mocked(listAgentSandboxes).mockResolvedValue([buildStoppedListEntry()]);
+
+    renderComponent(true);
+
+    await waitFor(() => expect(screen.getByRole('grid')).toBeInTheDocument());
+    expect(screen.getByText('Stopped')).toBeInTheDocument();
+
+    const watchChangeCallback = jest.mocked(subscribeAgentSandboxesWatch).mock.calls[0][1];
+    const watchDeletedCallback = jest.mocked(subscribeAgentSandboxesWatch).mock.calls[0][2];
+    const row = () => screen.getByRole('row', { name: /agent-sandbox-abcd1234/ });
+
+    const assertLifecycleStep = async (label: string): Promise<void> => {
+      await waitFor(() => expect(within(row()).getByText(label)).toBeInTheDocument());
+      expect(listAgentSandboxes).toHaveBeenCalledTimes(1);
+    };
+
+    act(() => {
+      watchChangeCallback(buildWatchedDevWorkspace(true, 'Starting'));
+    });
+    await assertLifecycleStep('Starting');
+
+    act(() => {
+      watchChangeCallback(buildWatchedDevWorkspace(true, 'Running'));
+    });
+    await assertLifecycleStep('Running');
+
+    act(() => {
+      watchChangeCallback(buildWatchedDevWorkspace(false, 'Stopped'));
+    });
+    // a stopped sandbox is retained: the row persists with its badge
+    await assertLifecycleStep('Stopped');
+
+    act(() => {
+      watchChangeCallback(buildWatchedDevWorkspace(true, 'Starting'));
+    });
+    await assertLifecycleStep('Starting');
+
+    act(() => {
+      watchDeletedCallback(buildWatchedDevWorkspace(true, 'Starting'));
+    });
+
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'No agents' })).toBeInTheDocument(),
+    );
+    expect(screen.queryByRole('grid')).toBeNull();
+    expect(listAgentSandboxes).toHaveBeenCalledTimes(1);
   });
 
   it('should render the agents table when the list is not empty', async () => {
@@ -774,6 +827,20 @@ describe('AgentSpaceList', () => {
       ...buildDevWorkspace(agentName, agentUid),
       spec: { started: false, template: { components: [] } },
       status: { phase: 'Stopped', devworkspaceId: 'test-devworkspace-id' },
+    } as devfileApi.DevWorkspace;
+  }
+
+  function buildWatchedDevWorkspace(started: boolean, phase: string): devfileApi.DevWorkspace {
+    return {
+      ...buildDevWorkspace(),
+      spec: {
+        started,
+        template: {
+          attributes: { [AGENT_SANDBOX_WORKLOAD_KIND_ATTRIBUTE]: AGENT_SANDBOX_WORKLOAD_KIND },
+          components: [],
+        },
+      },
+      status: { phase, devworkspaceId: 'test-devworkspace-id' },
     } as devfileApi.DevWorkspace;
   }
 

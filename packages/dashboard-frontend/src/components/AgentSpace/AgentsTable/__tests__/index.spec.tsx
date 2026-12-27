@@ -57,6 +57,9 @@ describe('AgentsTable', () => {
 
     const headers = screen.getAllByRole('columnheader').map(header => header.textContent);
     expect(headers).toEqual(['Agent', 'Status', 'Repository', 'Harness', 'Age', 'Actions']);
+    expect(screen.getAllByRole('columnheader').map(header => header.getAttribute('scope'))).toEqual(
+      ['col', 'col', 'col', 'col', 'col', 'col'],
+    );
     expect(screen.queryByRole('button', { name: /^Open$/ })).toBeNull();
   });
 
