@@ -202,6 +202,7 @@ describe('SandboxTerminal', () => {
       expect.anything(),
     );
     expect(screen.getByTestId('sandbox-terminal-state')).toHaveTextContent('Connecting');
+    expect(mockLoadXterm).not.toHaveBeenCalled();
   });
 
   test('mounts the terminal into the container after the session opens', async () => {
@@ -300,7 +301,7 @@ describe('SandboxTerminal', () => {
     renderTerminal();
 
     act(() => {
-      currentCallbacks().onError('unknown-future-code' as ExecDenialCode, 'unknown code');
+      currentCallbacks().onError('unknown-future-code', 'unknown code');
     });
 
     expect(screen.getByTestId('sandbox-terminal-state')).toHaveTextContent('failed unexpectedly');

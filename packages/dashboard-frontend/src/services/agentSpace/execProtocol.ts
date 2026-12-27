@@ -16,8 +16,11 @@ import { dashboardBackendPrefix } from '@/services/backend-client/const';
  * Wire protocol of the agent sandbox exec WebSocket.
  *
  * The `ExecDenialCode` literals mirror the backend `EXEC_DENIAL` contract
- * one-to-one and must not drift: every code the backend can send in an
- * `error` frame has a literal here, and vice versa.
+ * one-to-one and must not drift: every code the backend is known to send in
+ * an `error` frame has a literal here, and vice versa. Codes the frontend
+ * does not know yet (backend/frontend skew) are not rejected — they travel
+ * in error frames as plain strings and the UI maps them to its generic
+ * error state.
  */
 
 /** The WebSocket subprotocol negotiated with the exec endpoint. */
@@ -85,10 +88,16 @@ export interface ExecServerOutputFrame {
   data: string;
 }
 
-/** A frame the backend sends when it refuses or drops the session. */
+/**
+ * A frame the backend sends when it refuses or drops the session. The `code`
+ * is typed as a plain `string` rather than `ExecDenialCode`: on
+ * backend/frontend skew the backend may report a code this frontend does not
+ * know yet, and such frames must reach the UI, which maps unknown codes to
+ * its generic error state.
+ */
 export interface ExecServerErrorFrame {
   op: 'error';
-  code: ExecDenialCode;
+  code: string;
   message: string;
 }
 

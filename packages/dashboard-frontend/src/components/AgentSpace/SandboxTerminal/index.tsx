@@ -130,10 +130,13 @@ const DENIAL_STATE: Record<ExecDenialCode, SandboxTerminalState> = {
 
 /**
  * Resolves the state for a denial code, falling back to the generic error
- * state for codes the frontend does not know yet.
+ * state for codes the frontend does not know yet. The fallback is the live
+ * path on backend/frontend skew: the exec client passes unknown codes
+ * through, so an unrecognized denial always surfaces instead of leaving the
+ * terminal stuck connecting.
  */
-function denialState(code: ExecDenialCode): SandboxTerminalState {
-  return DENIAL_STATE[code] ?? 'error';
+function denialState(code: string): SandboxTerminalState {
+  return DENIAL_STATE[code as ExecDenialCode] ?? 'error';
 }
 
 interface SandboxTerminalNotice {
@@ -269,7 +272,7 @@ const SandboxTerminal: React.FunctionComponent<SandboxTerminalProps> = ({
           pendingOutputRef.current.push(data);
         }
       },
-      onError: (code: ExecDenialCode) => {
+      onError: (code: string) => {
         if (active) {
           sessionLiveRef.current = false;
           setState(denialState(code));

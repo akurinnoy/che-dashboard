@@ -169,16 +169,13 @@ describe('openExecConnection', () => {
     expect(callbacks.onClose).not.toHaveBeenCalled();
   });
 
-  it('should ignore error frames carrying an unknown denial code', () => {
+  it('should pass an unknown denial code through to onError', () => {
     const { socket } = openConnection();
 
     socket.simulateMessage('{"op":"error","code":"nonsense-code","message":"boom"}');
 
-    expect(callbacks.onOpen).not.toHaveBeenCalled();
-    expect(callbacks.onOutput).not.toHaveBeenCalled();
-    expect(callbacks.onError).not.toHaveBeenCalled();
-    expect(callbacks.onExit).not.toHaveBeenCalled();
-    expect(callbacks.onClose).not.toHaveBeenCalled();
+    expect(callbacks.onError).toHaveBeenCalledTimes(1);
+    expect(callbacks.onError).toHaveBeenCalledWith('nonsense-code', 'boom');
   });
 
   it('should ignore malformed frames without throwing', () => {
@@ -188,6 +185,7 @@ describe('openExecConnection', () => {
       socket.simulateMessage('not a json frame');
       socket.simulateMessage('{"op":"output","data":123}');
       socket.simulateMessage('{"op":"error","code":"forbidden"}');
+      socket.simulateMessage('{"op":"error","code":42,"message":"boom"}');
       socket.simulateMessage('{"op":"exit","exitCode":"zero"}');
       socket.simulateMessage('{"op":"unknown","data":"hi"}');
       socket.simulateMessage('[1, 2, 3]');
