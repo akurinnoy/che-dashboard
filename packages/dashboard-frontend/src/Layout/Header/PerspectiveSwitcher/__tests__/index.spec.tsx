@@ -19,7 +19,7 @@ import { Store } from 'redux';
 
 import { Perspective, PerspectiveContext, PerspectiveProvider } from '@/contexts/Perspective';
 import PerspectiveSwitcher from '@/Layout/Header/PerspectiveSwitcher';
-import { buildWorkspacesLocation } from '@/services/helpers/location';
+import { buildAgentSpaceListLocation, buildWorkspacesLocation } from '@/services/helpers/location';
 import { MockStoreBuilder } from '@/store/__mocks__/mockStore';
 
 describe('PerspectiveSwitcher', () => {
@@ -54,7 +54,7 @@ describe('PerspectiveSwitcher', () => {
       within(screen.getByTestId('perspective-switcher-item-agentSpace')).getByRole('menuitem'),
     );
 
-    expect(pushMock).toHaveBeenCalledWith('/agents/create');
+    expect(pushMock).toHaveBeenCalledWith(buildAgentSpaceListLocation());
     expect(screen.getByTestId('perspective-probe')).toHaveTextContent('agentSpace');
     expect(screen.getByTestId('perspective-switcher-toggle')).toHaveTextContent('Agents');
   });

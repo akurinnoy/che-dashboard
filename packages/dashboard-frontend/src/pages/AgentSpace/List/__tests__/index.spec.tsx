@@ -78,6 +78,17 @@ describe('AgentSpaceList', () => {
     expect(unsubscribeMock).not.toHaveBeenCalled();
   });
 
+  it('should stay on the loading state without fetching or watching while no default namespace is present', () => {
+    renderComponent(true, navigateMock, []);
+
+    expect(screen.getByTestId('agents-list-loading')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'No agents' })).toBeNull();
+    expect(listAgentSandboxes).not.toHaveBeenCalled();
+    expect(subscribeAgentSandboxesWatch).not.toHaveBeenCalled();
+    expect(unsubscribeMock).not.toHaveBeenCalled();
+    expect(navigateMock).not.toHaveBeenCalled();
+  });
+
   it('should fetch and watch the agent sandboxes when the feature flag is on', () => {
     renderComponent(true);
 
@@ -1007,10 +1018,11 @@ describe('AgentSpaceList', () => {
   function renderComponent(
     agentSandboxEnabled: boolean,
     navigate: NavigateFunction = navigateMock,
+    namespaces: che.KubernetesNamespace[] = defaultNamespaces,
   ): ReturnType<typeof render> {
     const store = new MockStoreBuilder()
       .withClusterConfig({ agentSandboxEnabled })
-      .withInfrastructureNamespace(defaultNamespaces)
+      .withInfrastructureNamespace(namespaces)
       .build();
     return render(
       <Provider store={store}>

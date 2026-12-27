@@ -21,7 +21,7 @@ import {
   Title,
 } from '@patternfly/react-core';
 import React from 'react';
-import { connect, ConnectedProps } from 'react-redux';
+import { connect } from 'react-redux';
 import { NavigateFunction } from 'react-router-dom';
 
 import AgentActionModals from '@/components/AgentSpace/AgentActionModals';
@@ -49,6 +49,13 @@ import { RootState } from '@/store';
 import { selectAgentSandboxEnabled } from '@/store/ClusterConfig/selectors';
 import { selectDefaultNamespace } from '@/store/InfrastructureNamespaces/selectors';
 
+const NO_DEFAULT_NAMESPACE_ERROR = 'No default namespace is available.';
+
+type MappedProps = {
+  agentSandboxEnabled: boolean;
+  defaultNamespace: string | undefined;
+};
+
 type Props = {
   navigate: NavigateFunction;
 } & MappedProps;
@@ -71,7 +78,7 @@ type State = {
 export class AgentSpaceList extends React.PureComponent<Props, State> {
   state: State = {
     agents: [],
-    isLoading: false,
+    isLoading: true,
     error: undefined,
     pendingAction: undefined,
     pendingDevworkspace: undefined,
@@ -113,6 +120,10 @@ export class AgentSpaceList extends React.PureComponent<Props, State> {
     }
 
     const { defaultNamespace } = this.props;
+    if (!defaultNamespace) {
+      return;
+    }
+
     this.watchHandle = subscribeAgentSandboxesWatch(
       defaultNamespace,
       devworkspace => this.upsertAgent(devworkspace),
@@ -129,6 +140,11 @@ export class AgentSpaceList extends React.PureComponent<Props, State> {
 
   private fetchAgents(): void {
     const { defaultNamespace } = this.props;
+    if (!defaultNamespace) {
+      this.setState({ error: NO_DEFAULT_NAMESPACE_ERROR, isLoading: false });
+      return;
+    }
+
     this.watchDeliveredUpdate = false;
     this.setState({ isLoading: true, error: undefined });
 
@@ -172,6 +188,11 @@ export class AgentSpaceList extends React.PureComponent<Props, State> {
 
   private openAgent(devworkspace: devfileApi.DevWorkspace): void {
     const { defaultNamespace } = this.props;
+    if (!defaultNamespace) {
+      this.setState({ error: NO_DEFAULT_NAMESPACE_ERROR });
+      return;
+    }
+
     const agentName = devworkspace.metadata.name;
     const detailsLocation = buildAgentSpaceDetailsLocation(defaultNamespace, agentName);
 
@@ -214,6 +235,10 @@ export class AgentSpaceList extends React.PureComponent<Props, State> {
     const { defaultNamespace } = this.props;
     const { pendingAction, pendingDevworkspace } = this.state;
     if (pendingAction === undefined || pendingDevworkspace === undefined) {
+      return;
+    }
+    if (!defaultNamespace) {
+      this.setState({ error: NO_DEFAULT_NAMESPACE_ERROR });
       return;
     }
 
@@ -299,6 +324,10 @@ export class AgentSpaceList extends React.PureComponent<Props, State> {
     const { defaultNamespace } = this.props;
     const { pendingDeleteDevworkspace } = this.state;
     if (pendingDeleteDevworkspace === undefined) {
+      return;
+    }
+    if (!defaultNamespace) {
+      this.setState({ error: NO_DEFAULT_NAMESPACE_ERROR });
       return;
     }
 
@@ -421,13 +450,9 @@ export class AgentSpaceList extends React.PureComponent<Props, State> {
   }
 }
 
-const mapStateToProps = (state: RootState) => ({
+const mapStateToProps = (state: RootState): MappedProps => ({
   agentSandboxEnabled: selectAgentSandboxEnabled(state),
   defaultNamespace: selectDefaultNamespace(state).name,
 });
 
-const connector = connect(mapStateToProps);
-
-type MappedProps = ConnectedProps<typeof connector>;
-
-export default connector(AgentSpaceList);
+export default connect(mapStateToProps)(AgentSpaceList);
