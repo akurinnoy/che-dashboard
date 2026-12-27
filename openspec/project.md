@@ -90,13 +90,13 @@ src/
 │   │   ├── Create/
 │   │   ├── Details/
 │   │   └── List/
-│   ├── GetStarted/
-│   ├── Loader/
-│   ├── RestoreFromBackup/
-│   ├── UserPreferences/
 │   └── Workspaces/
 │       ├── Details/
-│       └── List/
+│       ├── GetStarted/
+│       ├── List/
+│       ├── Loader/
+│       ├── RestoreFromBackup/
+│       └── UserPreferences/
 ├── services/       # API clients, helpers, registry
 └── store/          # Redux Toolkit state management
 ```
