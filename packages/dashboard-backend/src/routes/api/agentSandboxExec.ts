@@ -16,6 +16,7 @@ import { FastifyInstance, FastifyRequest } from 'fastify';
 import WebSocket from 'ws';
 
 import { baseApiPath } from '@/constants/config';
+import { isLocalRun } from '@/localRun';
 import { resolveAgentSandboxExecConfig } from '@/services/agentSandbox/exec/execConfig';
 import { assertAllowedExecUpgrade } from '@/services/agentSandbox/exec/execOriginAllowlist';
 import {
@@ -34,7 +35,7 @@ import {
   resolveAgentSandboxExecTarget,
 } from '@/services/agentSandbox/exec/execTargetResolver';
 import {
-  getExecCallerId,
+  decodeExecCallerIdUnchecked,
   getExecConnectionToken,
 } from '@/services/agentSandbox/exec/getExecConnectionToken';
 import {
@@ -391,11 +392,51 @@ function describeTeardown(code: ExecDenialCode): string {
 }
 
 /**
+ * The environment variable that force-enables the MOCK exec wiring outside
+ * a local run. The mock wiring serves an effectively unauthenticated exec
+ * endpoint (see the KNOWN-OPEN list on
+ * {@link createDefaultAgentSandboxExecDeps}), so outside a local run it is
+ * built only when this variable is explicitly set to "true" — a
+ * deliberate operator action for isolated test deployments, never a
+ * production configuration.
+ */
+export const ENV_ALLOW_MOCK = 'AGENT_SANDBOX_EXEC_ALLOW_MOCK';
+
+/**
  * Builds the default collaborators from the environment: the registry
  * configured through the exec session variables, the target resolver, the
  * mock exec port, and the mock token validator.
+ *
+ * MOCK — swap-ready. Outside a local run this function REFUSES to build
+ * the mock wiring unless {@link ENV_ALLOW_MOCK} is set to "true": the
+ * mock wiring does not authenticate the caller (the token is only
+ * decoded, never verified, and nothing sets the gateway session cookie),
+ * so serving it outside a development environment would expose an
+ * unauthenticated exec endpoint. The refusal terminates startup — the
+ * operator must either fix the wiring or explicitly opt in.
+ *
+ * KNOWN-OPEN — the items that block swapping in the real wiring:
+ * - the gateway's cookie bridge: nothing produces the
+ *   `agent_sandbox_session` cookie the production path reads;
+ * - signature/expiry/issuer/audience verification of the caller's token
+ *   (today only the payload is decoded, and the mock validator checks
+ *   the `exp` claim alone);
+ * - the exec admission webhook and the live-cluster exec plumbing of the
+ *   Kubernetes client (see the mock port module).
+ *
+ * Every mock collaborator logs a banner here, so a deployment that runs
+ * the mock wiring is announced at startup.
  */
-function createDefaultAgentSandboxExecDeps(): AgentSandboxExecDeps {
+export function createDefaultAgentSandboxExecDeps(): AgentSandboxExecDeps {
+  if (!isLocalRun() && process.env[ENV_ALLOW_MOCK] !== 'true') {
+    throw new Error(
+      `The agent sandbox exec route is wired to the MOCK cluster plumbing, which must not run outside a local development environment. ` +
+        `Set LOCAL_RUN=true for local development, or set ${ENV_ALLOW_MOCK}=true to force-enable the mock wiring for an isolated test deployment (never production).`,
+    );
+  }
+  logger.warn(
+    'MOCK: the agent sandbox exec channel is served by mock cluster plumbing — the caller is not authenticated and no real cluster is contacted.',
+  );
   const tokenValidator = createMockTokenValidator();
   const config = resolveAgentSandboxExecConfig(process.env);
   return {
@@ -406,22 +447,22 @@ function createDefaultAgentSandboxExecDeps(): AgentSandboxExecDeps {
     resolveTarget: resolveAgentSandboxExecTarget,
     createReader: createMockClusterReader,
     startExec: startMockExecSession,
-    validateToken: token => tokenValidator.validate(token),
-    getCallerId: getExecCallerId,
+    validateToken: token => tokenValidator.isMockTokenNotExpired(token),
+    getCallerId: decodeExecCallerIdUnchecked,
     keepAliveIntervalMs: config.keepAliveIntervalMs,
   };
 }
 
-/** The exec connection handler wired to the default collaborators. */
-export const agentSandboxExecHandler: (ws: WebSocket, request: FastifyRequest) => void =
-  createAgentSandboxExecHandler(createDefaultAgentSandboxExecDeps());
-
 /**
  * Registers the exec channel: a dedicated WebSocket route, separate from
- * the object-watch channel.
+ * the object-watch channel. The handler is built here, at registration
+ * time, so the mock-wiring refusal of
+ * {@link createDefaultAgentSandboxExecDeps} fires when the route is
+ * registered — loudly, at startup — rather than at module load.
  */
 export function registerAgentSandboxExecRoute(instance: FastifyInstance): void {
+  const handler = createAgentSandboxExecHandler(createDefaultAgentSandboxExecDeps());
   instance.register(async server => {
-    server.get(`${baseApiPath}/agent-sandbox/exec`, { websocket: true }, agentSandboxExecHandler);
+    server.get(`${baseApiPath}/agent-sandbox/exec`, { websocket: true }, handler);
   });
 }

@@ -86,6 +86,12 @@ export default async function buildApp(server: FastifyInstance): Promise<unknown
 
   await server.register(rateLimit);
 
+  // Registered outside the allSettled block on purpose: the exec route
+  // refuses to be wired to the mock cluster plumbing outside a local run,
+  // and that refusal must terminate startup instead of being swallowed as
+  // a settled rejection.
+  registerAgentSandboxExecRoute(server);
+
   return Promise.allSettled([
     registerWebSocket(server),
 
@@ -100,8 +106,6 @@ export default async function buildApp(server: FastifyInstance): Promise<unknown
     registerWorkspaceRedirect(server),
 
     registerWebsocket(server),
-
-    registerAgentSandboxExecRoute(server),
 
     // swagger and API
     registerSwagger(server),

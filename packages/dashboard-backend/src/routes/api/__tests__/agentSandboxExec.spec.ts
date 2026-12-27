@@ -21,7 +21,11 @@ import EventEmitter from 'events';
 import { FastifyRequest } from 'fastify';
 import WebSocket from 'ws';
 
-import { AgentSandboxExecDeps, createAgentSandboxExecHandler } from '@/routes/api/agentSandboxExec';
+import {
+  AgentSandboxExecDeps,
+  createAgentSandboxExecHandler,
+  createDefaultAgentSandboxExecDeps,
+} from '@/routes/api/agentSandboxExec';
 import {
   EXEC_DENIAL,
   EXEC_SUBPROTOCOL,
@@ -34,7 +38,7 @@ import {
   AgentSandboxExecTarget,
   resolveAgentSandboxExecTarget,
 } from '@/services/agentSandbox/exec/execTargetResolver';
-import { getExecCallerId } from '@/services/agentSandbox/exec/getExecConnectionToken';
+import { decodeExecCallerIdUnchecked } from '@/services/agentSandbox/exec/getExecConnectionToken';
 import { MockExecSession, startMockExecSession } from '@/services/agentSandbox/exec/mockExecPort';
 import { logger } from '@/utils/logger';
 
@@ -172,7 +176,7 @@ function buildHarness(overrides: Partial<AgentSandboxExecDeps> = {}): HandlerHar
     createReader: () => reader,
     startExec,
     validateToken: (): boolean => true,
-    getCallerId: getExecCallerId,
+    getCallerId: decodeExecCallerIdUnchecked,
     keepAliveIntervalMs: KEEP_ALIVE_INTERVAL_MS,
     ...overrides,
   };
@@ -594,5 +598,51 @@ describe('Agent sandbox exec route handler', () => {
 
     // Terminal payload never reaches any log line.
     expect(JSON.stringify(allLoggedCalls())).not.toContain(SENSITIVE_INPUT);
+  });
+});
+
+describe('createDefaultAgentSandboxExecDeps mock tripwire', () => {
+  const originalLocalRun = process.env['LOCAL_RUN'];
+  const originalAllowMock = process.env['AGENT_SANDBOX_EXEC_ALLOW_MOCK'];
+
+  afterEach(() => {
+    if (originalLocalRun === undefined) {
+      delete process.env['LOCAL_RUN'];
+    } else {
+      process.env['LOCAL_RUN'] = originalLocalRun;
+    }
+    if (originalAllowMock === undefined) {
+      delete process.env['AGENT_SANDBOX_EXEC_ALLOW_MOCK'];
+    } else {
+      process.env['AGENT_SANDBOX_EXEC_ALLOW_MOCK'] = originalAllowMock;
+    }
+    jest.clearAllMocks();
+  });
+
+  test('refuses the mock wiring outside a local run without the override', () => {
+    delete process.env['LOCAL_RUN'];
+    delete process.env['AGENT_SANDBOX_EXEC_ALLOW_MOCK'];
+
+    expect(() => createDefaultAgentSandboxExecDeps()).toThrow(/AGENT_SANDBOX_EXEC_ALLOW_MOCK/);
+  });
+
+  test('builds the mock wiring on a local run and logs the mock banner', () => {
+    process.env['LOCAL_RUN'] = 'true';
+
+    const deps = createDefaultAgentSandboxExecDeps();
+
+    expect(deps.registry).toBeDefined();
+    expect(deps.keepAliveIntervalMs).toBeGreaterThan(0);
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('MOCK'));
+  });
+
+  test('builds the mock wiring outside a local run when the override is set, and logs the banner', () => {
+    delete process.env['LOCAL_RUN'];
+    process.env['AGENT_SANDBOX_EXEC_ALLOW_MOCK'] = 'true';
+
+    const deps = createDefaultAgentSandboxExecDeps();
+
+    expect(deps.registry).toBeDefined();
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('MOCK'));
   });
 });

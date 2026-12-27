@@ -240,20 +240,22 @@ function decodeTokenPayload(token: string): DecodedTokenPayload | undefined {
  * through the platform's own token introspection, not by decoding the
  * token locally.
  *
- * Builds a token validator for supervision checks. A token is valid when
- * it is absent from the revoked list, decodes to a JSON payload, and its
- * `exp` claim (seconds since the epoch) is still in the future. A
- * malformed or unparseable token is treated as invalid.
+ * Builds the mock token check for supervision: `isMockTokenNotExpired`
+ * answers whether a token is decodable and its `exp` claim (seconds since
+ * the epoch) is still in the future. It is NOT an authentication check: it
+ * verifies no signature, issuer, or audience, and a forged token with a
+ * future `exp` passes it. A revoked or malformed token is reported as
+ * expired.
  *
- * @param revoked tokens that must never pass validation
- * @returns the validator
+ * @param revoked tokens that must never pass the check
+ * @returns the validator exposing isMockTokenNotExpired
  */
 export function createMockTokenValidator(revoked: string[] = []): {
-  validate(token: string): boolean;
+  isMockTokenNotExpired(token: string): boolean;
 } {
   const revokedTokens = new Set(revoked);
   return {
-    validate(token: string): boolean {
+    isMockTokenNotExpired(token: string): boolean {
       if (revokedTokens.has(token)) {
         return false;
       }

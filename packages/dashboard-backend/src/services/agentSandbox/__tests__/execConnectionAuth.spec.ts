@@ -16,7 +16,7 @@ import { assertAllowedExecUpgrade } from '@/services/agentSandbox/exec/execOrigi
 import { EXEC_DENIAL, EXEC_SUBPROTOCOL } from '@/services/agentSandbox/exec/execProtocol';
 import { AgentSandboxExecDeniedError } from '@/services/agentSandbox/exec/execTargetResolver';
 import {
-  getExecCallerId,
+  decodeExecCallerIdUnchecked,
   getExecConnectionToken,
 } from '@/services/agentSandbox/exec/getExecConnectionToken';
 
@@ -72,21 +72,21 @@ describe('getExecConnectionToken', () => {
   });
 });
 
-describe('getExecCallerId', () => {
+describe('decodeExecCallerIdUnchecked', () => {
   test('decodes the preferred_username claim of the token payload', () => {
     const token = buildJwt({ preferred_username: 'alice', sub: 'user-123' });
 
-    expect(getExecCallerId(token)).toBe('alice');
+    expect(decodeExecCallerIdUnchecked(token)).toBe('alice');
   });
 
   test('falls back to the sub claim when preferred_username is absent', () => {
     const token = buildJwt({ sub: 'user-123' });
 
-    expect(getExecCallerId(token)).toBe('user-123');
+    expect(decodeExecCallerIdUnchecked(token)).toBe('user-123');
   });
 
   test('returns undefined for a malformed token', () => {
-    expect(getExecCallerId('not-a-jwt')).toBeUndefined();
+    expect(decodeExecCallerIdUnchecked('not-a-jwt')).toBeUndefined();
   });
 });
 
