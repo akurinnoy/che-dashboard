@@ -15,7 +15,7 @@ import React from 'react';
 
 import { CreateNewIfExistingField } from '@/components/ImportFromGit/RepoOptionsAccordion/AdvancedOptions/CreateNewIfExistingField';
 import { Navigation } from '@/Layout/Navigation';
-import { CREATE_NEW_IF_EXIST_SWITCH_ID } from '@/pages/GetStarted/SamplesList/Toolbar/CreateNewIfExistSwitch';
+import { CREATE_NEW_IF_EXIST_SWITCH_ID } from '@/pages/Workspaces/GetStarted/SamplesList/Toolbar/CreateNewIfExistSwitch';
 import getComponentRenderer from '@/services/__mocks__/getComponentRenderer';
 
 const { renderComponent } = getComponentRenderer(getComponent);

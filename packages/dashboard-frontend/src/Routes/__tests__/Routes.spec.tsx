@@ -27,7 +27,7 @@ import { LoaderTab, WorkspaceDetailsTab } from '@/services/helpers/types';
 import { constructWorkspace, Workspace } from '@/services/workspace-adapter';
 import { DevWorkspaceBuilder } from '@/store/__mocks__/devWorkspaceBuilder';
 
-jest.mock('@/pages/GetStarted', () => {
+jest.mock('@/pages/Workspaces/GetStarted', () => {
   return function GetStarted() {
     return <span>Create Workspace</span>;
   };

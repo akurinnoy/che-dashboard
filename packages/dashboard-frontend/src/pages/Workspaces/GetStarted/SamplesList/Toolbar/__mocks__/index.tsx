@@ -1,0 +1,38 @@
+/*
+ * Copyright (c) 2018-2025 Red Hat, Inc.
+ * This program and the accompanying materials are made
+ * available under the terms of the Eclipse Public License 2.0
+ * which is available at https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
+ *
+ * Contributors:
+ *   Red Hat, Inc. - initial API and implementation
+ */
+
+import React from 'react';
+
+import { Props } from '@/pages/Workspaces/GetStarted/SamplesList/Toolbar';
+
+export default class SamplesListToolbar extends React.PureComponent<Props> {
+  render(): React.ReactNode {
+    const {
+      isTemporary,
+      onTemporaryStorageChange,
+      onCreateNewIfExistChange,
+      onWorkspaceNameChange,
+    } = this.props;
+    return (
+      <div>
+        <span>Samples List Toolbar</span>
+        <span data-testid="isTemporary">{isTemporary ? 'true' : 'false'}</span>
+        <button onClick={() => onTemporaryStorageChange(!isTemporary)}>Toggle isTemporary</button>
+        <button onClick={() => onCreateNewIfExistChange(true)}>Enable createNewIfExist</button>
+        <input
+          data-testid="workspace-name"
+          onChange={event => onWorkspaceNameChange(event.target.value)}
+        />
+      </div>
+    );
+  }
+}

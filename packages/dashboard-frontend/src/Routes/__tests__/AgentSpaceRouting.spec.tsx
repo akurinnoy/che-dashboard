@@ -19,7 +19,7 @@ import Fallback from '@/components/Fallback';
 import { AppRoutes } from '@/Routes';
 import { MockStoreBuilder } from '@/store/__mocks__/mockStore';
 
-jest.mock('@/pages/GetStarted', () => {
+jest.mock('@/pages/Workspaces/GetStarted', () => {
   return function GetStarted() {
     return <span>Create Workspace</span>;
   };

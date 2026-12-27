@@ -17,8 +17,8 @@ import { connect, ConnectedProps } from 'react-redux';
 
 import NavigationMainList from '@/Layout/Navigation/MainList';
 import NavigationRecentList from '@/Layout/Navigation/RecentList';
-import { CREATE_NEW_IF_EXIST_SWITCH_ID } from '@/pages/GetStarted/SamplesList/Toolbar/CreateNewIfExistSwitch';
-import { TEMPORARY_STORAGE_SWITCH_ID } from '@/pages/GetStarted/SamplesList/Toolbar/TemporaryStorageSwitch';
+import { CREATE_NEW_IF_EXIST_SWITCH_ID } from '@/pages/Workspaces/GetStarted/SamplesList/Toolbar/CreateNewIfExistSwitch';
+import { TEMPORARY_STORAGE_SWITCH_ID } from '@/pages/Workspaces/GetStarted/SamplesList/Toolbar/TemporaryStorageSwitch';
 import { ROUTE } from '@/Routes';
 import { buildGettingStartedLocation, buildWorkspacesLocation } from '@/services/helpers/location';
 import { Workspace } from '@/services/workspace-adapter';
