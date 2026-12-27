@@ -15,7 +15,7 @@ import React from 'react';
 import { connect, ConnectedProps } from 'react-redux';
 import { Location, NavigateFunction, useLocation, useNavigate, useParams } from 'react-router-dom';
 
-import { LoaderPage } from '@/pages/Loader';
+import { LoaderPage } from '@/pages/Workspaces/Loader';
 import { WorkspaceRouteParams } from '@/Routes';
 import { findTargetWorkspace } from '@/services/helpers/factoryFlow/findTargetWorkspace';
 import { getLoaderMode } from '@/services/helpers/factoryFlow/getLoaderMode';

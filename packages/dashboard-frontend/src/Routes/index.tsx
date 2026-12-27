@@ -45,7 +45,7 @@ export enum ROUTE {
 
 export type WorkspaceRouteParams = Params<'namespace' | 'workspaceName'>;
 
-const LoaderContainer = React.lazy(() => import('../containers/Loader'));
+const LoaderContainer = React.lazy(() => import('@/containers/Workspaces/Loader'));
 
 export function AppRoutes(): React.ReactElement {
   return (

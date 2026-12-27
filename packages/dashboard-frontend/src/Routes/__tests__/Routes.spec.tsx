@@ -42,7 +42,7 @@ jest.mock('@/containers/Workspaces/Details', () => {
     return <span>Workspace Details</span>;
   };
 });
-jest.mock('@/containers/Loader', () => {
+jest.mock('@/containers/Workspaces/Loader', () => {
   return function Loader() {
     return <span>Loader</span>;
   };

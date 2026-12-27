@@ -18,12 +18,12 @@ import { Provider } from 'react-redux';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { Store } from 'redux';
 
-import LoaderContainer from '@/containers/Loader';
+import LoaderContainer from '@/containers/Workspaces/Loader';
 import { ROUTE } from '@/Routes';
 import getComponentRenderer from '@/services/__mocks__/getComponentRenderer';
 import { MockStoreBuilder } from '@/store/__mocks__/mockStore';
 
-jest.mock('@/pages/Loader');
+jest.mock('@/pages/Workspaces/Loader');
 
 const mockFindTargetWorkspace = jest.fn().mockReturnValue(undefined);
 jest.mock('@/services/helpers/factoryFlow/findTargetWorkspace', () => ({

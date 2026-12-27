@@ -34,7 +34,7 @@ import {
   getRestartInSafeModeLocation,
 } from '@/components/Workspaces/Progress/StartingSteps/StartWorkspace/prepareRestart';
 import { ToggleBarsContext } from '@/contexts/ToggleBars';
-import styles from '@/pages/Loader/index.module.css';
+import styles from '@/pages/Workspaces/Loader/index.module.css';
 import { DevWorkspaceStatus, LoaderTab } from '@/services/helpers/types';
 import { Workspace, WorkspaceAdapter } from '@/services/workspace-adapter';
 
