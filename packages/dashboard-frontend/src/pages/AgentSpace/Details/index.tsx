@@ -440,26 +440,33 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
          * - The security review of the authentication and authorization
          *   path behind the relay is pending and is a known-open item.
          */
-        return (
-          <SandboxTerminal
-            namespace={this.props.namespace}
-            agentName={this.props.agentName}
-            command="agent"
-          />
-        );
+        return this.renderInteractiveTerminal('agent');
       case 'terminal':
-        return (
-          <SandboxTerminal
-            namespace={this.props.namespace}
-            agentName={this.props.agentName}
-            command="shell"
-          />
-        );
+        return this.renderInteractiveTerminal('terminal');
       default: {
         const exhaustiveCheck: never = tab;
         return exhaustiveCheck;
       }
     }
+  }
+
+  /**
+   * The terminal opens its exec session on mount, so it renders only while
+   * its tab is active: opening the tab starts the session and switching away
+   * closes it. Until then no session is opened, which keeps the per-user
+   * session budget and the lazy terminal chunk untouched.
+   */
+  private renderInteractiveTerminal(tab: 'agent' | 'terminal'): React.ReactNode {
+    if (this.state.activeTabKey !== tab) {
+      return null;
+    }
+    return (
+      <SandboxTerminal
+        namespace={this.props.namespace}
+        agentName={this.props.agentName}
+        command={tab === 'agent' ? 'agent' : 'shell'}
+      />
+    );
   }
 
   private renderOverviewTab(): React.ReactElement {

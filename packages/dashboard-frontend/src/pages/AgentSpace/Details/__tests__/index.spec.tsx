@@ -54,12 +54,40 @@ jest.mock('@/services/agentSpace/agentSandboxWatch', () => ({
   subscribeAgentSandboxWatch: jest.fn(() => ({ unsubscribe: unsubscribeMock })),
 }));
 
-jest.mock('@/components/AgentSpace/SandboxTerminal', () => ({
-  __esModule: true,
-  default: (props: { command: string }) => (
-    <div data-testid="sandbox-terminal-stub" data-command={props.command} />
-  ),
-}));
+/**
+ * Mount / unmount events of the terminal stubs, in order. The details page
+ * must open an exec session only while the matching tab is active, so the
+ * stub records its lifecycle instead of relying on DOM visibility.
+ */
+const mockTerminalLifecycle: { phase: 'mount' | 'unmount'; command: string }[] = [];
+
+jest.mock('@/components/AgentSpace/SandboxTerminal', () => {
+  const SandboxTerminalStub = (props: {
+    command: string;
+    namespace: string;
+    agentName: string;
+  }) => {
+    const { command } = props;
+    React.useEffect(() => {
+      mockTerminalLifecycle.push({ phase: 'mount', command });
+      return () => {
+        mockTerminalLifecycle.push({ phase: 'unmount', command });
+      };
+    }, [command]);
+    return (
+      <div
+        data-testid="sandbox-terminal-stub"
+        data-command={command}
+        data-namespace={props.namespace}
+        data-agent-name={props.agentName}
+      />
+    );
+  };
+  return {
+    __esModule: true,
+    default: SandboxTerminalStub,
+  };
+});
 
 describe('AgentSpaceDetails', () => {
   const namespace = 'user-che';
@@ -76,6 +104,7 @@ describe('AgentSpaceDetails', () => {
   const navigateMock = jest.fn();
 
   beforeEach(() => {
+    mockTerminalLifecycle.length = 0;
     navigateMock.mockClear();
     jest.mocked(subscribeAgentSandboxWatch).mockClear();
     jest.mocked(subscribeAgentSandboxWatch).mockReturnValue({ unsubscribe: unsubscribeMock });
@@ -230,10 +259,48 @@ describe('AgentSpaceDetails', () => {
     );
     const terminalPanel = screen.getByRole('tabpanel', { name: 'Terminal' });
     expect(terminalPanel).toBeVisible();
-    expect(within(terminalPanel).getByTestId('sandbox-terminal-stub')).toHaveAttribute(
-      'data-command',
-      'shell',
+    const terminalStub = within(terminalPanel).getByTestId('sandbox-terminal-stub');
+    expect(terminalStub).toHaveAttribute('data-command', 'shell');
+    expect(terminalStub).toHaveAttribute('data-namespace', namespace);
+    expect(terminalStub).toHaveAttribute('data-agent-name', agentName);
+  });
+
+  it('should mount a terminal only while its tab is active', async () => {
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running'),
     );
+
+    // loading the page on the Overview tab starts no terminal session
+    expect(mockTerminalLifecycle).toHaveLength(0);
+    expect(screen.queryByTestId('sandbox-terminal-stub')).toBeNull();
+
+    // opening the Agent tab mounts only the agent terminal
+    fireEvent.click(screen.getByRole('tab', { name: 'Agent' }));
+    expect(mockTerminalLifecycle).toEqual([{ phase: 'mount', command: 'agent' }]);
+    const agentPanel = screen.getByRole('tabpanel', { name: 'Agent' });
+    const agentStub = within(agentPanel).getByTestId('sandbox-terminal-stub');
+    expect(agentStub).toHaveAttribute('data-namespace', namespace);
+    expect(agentStub).toHaveAttribute('data-agent-name', agentName);
+
+    // switching to the Terminal tab closes the agent session and starts the shell one
+    fireEvent.click(screen.getByRole('tab', { name: 'Terminal' }));
+    expect(mockTerminalLifecycle).toEqual([
+      { phase: 'mount', command: 'agent' },
+      { phase: 'unmount', command: 'agent' },
+      { phase: 'mount', command: 'shell' },
+    ]);
+
+    // leaving the interactive tabs closes the shell session too
+    fireEvent.click(screen.getByRole('tab', { name: 'Overview' }));
+    expect(mockTerminalLifecycle).toEqual([
+      { phase: 'mount', command: 'agent' },
+      { phase: 'unmount', command: 'agent' },
+      { phase: 'mount', command: 'shell' },
+      { phase: 'unmount', command: 'shell' },
+    ]);
+    expect(screen.queryByTestId('sandbox-terminal-stub')).toBeNull();
   });
 
   it('should fall back to the Overview tab for an unknown route tab id', async () => {
