@@ -23,6 +23,7 @@ import { registerStaticServer } from '@/plugins/staticServer';
 import { registerSwagger } from '@/plugins/swagger';
 import { registerWebSocket } from '@/plugins/webSocket';
 import { registerAgentSandboxesRoutes } from '@/routes/api/agentSandboxes';
+import { registerAgentSandboxExecRoute } from '@/routes/api/agentSandboxExec';
 import { registerAiConfigRoutes } from '@/routes/api/aiConfig';
 import { registerAiRegistryRoute } from '@/routes/api/aiRegistry';
 import { registerAirGapSampleRoute } from '@/routes/api/airGapSample';
@@ -99,6 +100,8 @@ export default async function buildApp(server: FastifyInstance): Promise<unknown
     registerWorkspaceRedirect(server),
 
     registerWebsocket(server),
+
+    registerAgentSandboxExecRoute(server),
 
     // swagger and API
     registerSwagger(server),

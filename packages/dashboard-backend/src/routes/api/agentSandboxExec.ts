@@ -1,0 +1,463 @@
+/*
+ * Copyright (c) 2018-2025 Red Hat, Inc.
+ * This program and the accompanying materials are made
+ * available under the terms of the Eclipse Public License 2.0
+ * which is available at https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
+ *
+ * Contributors:
+ *   Red Hat, Inc. - initial API and implementation
+ */
+
+import { randomUUID } from 'node:crypto';
+
+import { FastifyInstance, FastifyRequest } from 'fastify';
+import WebSocket from 'ws';
+
+import { baseApiPath } from '@/constants/config';
+import { assertAllowedExecUpgrade } from '@/services/agentSandbox/exec/execOriginAllowlist';
+import {
+  EXEC_DENIAL,
+  ExecClientFrame,
+  ExecCommand,
+  ExecDenialCode,
+  ExecServerFrame,
+} from '@/services/agentSandbox/exec/execProtocol';
+import {
+  DEFAULT_IDLE_TIMEOUT_MS,
+  DEFAULT_MAX_SESSIONS_PER_USER,
+  ExecSessionRegistry,
+} from '@/services/agentSandbox/exec/execSessionRegistry';
+import {
+  DEFAULT_KEEP_ALIVE_INTERVAL_MS,
+  startExecSupervision,
+} from '@/services/agentSandbox/exec/execSessionSupervisor';
+import {
+  AgentSandboxClusterReader,
+  AgentSandboxExecDeniedError,
+  AgentSandboxExecTarget,
+  resolveAgentSandboxExecTarget,
+} from '@/services/agentSandbox/exec/execTargetResolver';
+import {
+  getExecCallerId,
+  getExecConnectionToken,
+} from '@/services/agentSandbox/exec/getExecConnectionToken';
+import {
+  createMockClusterReader,
+  createMockTokenValidator,
+  MockExecSession,
+  startMockExecSession,
+} from '@/services/agentSandbox/exec/mockExecPort';
+import { logger } from '@/utils/logger';
+
+/** The environment variables that override the exec session defaults. */
+const ENV_MAX_SESSIONS_PER_USER = 'AGENT_SANDBOX_EXEC_MAX_SESSIONS_PER_USER';
+const ENV_IDLE_TIMEOUT_MS = 'AGENT_SANDBOX_EXEC_IDLE_TIMEOUT_MS';
+const ENV_KEEP_ALIVE_INTERVAL_MS = 'AGENT_SANDBOX_EXEC_KEEP_ALIVE_INTERVAL_MS';
+
+/**
+ * Narrows a number to a positive integer. Anything else — undefined, zero,
+ * a negative number, or a fraction — yields undefined so the caller falls
+ * back to the default.
+ */
+function toPositiveInteger(value: number | undefined): number | undefined {
+  return value !== undefined && Number.isInteger(value) && value > 0 ? value : undefined;
+}
+
+/**
+ * Parses a positive integer from the environment. Anything else — a missing
+ * value, zero, a negative number, a fraction, or prose — yields undefined
+ * so the caller falls back to the default.
+ */
+function parsePositiveIntegerEnv(value: string | undefined): number | undefined {
+  if (!value) {
+    return undefined;
+  }
+  return toPositiveInteger(Number(value));
+}
+
+/** The caller and the sandbox an exec connection asks to attach to. */
+export interface AgentSandboxExecRequest {
+  callerId: string;
+  namespace: string;
+  sandboxName: string;
+}
+
+/** The collaborators an exec connection is served by, injectable for tests. */
+export interface AgentSandboxExecDeps {
+  /** Tracks live sessions and enforces the per-user cap and idle timeout. */
+  registry: ExecSessionRegistry;
+  /** Resolves the pod and container an exec connection attaches to. */
+  resolveTarget(
+    request: AgentSandboxExecRequest,
+    reader: AgentSandboxClusterReader,
+  ): Promise<AgentSandboxExecTarget>;
+  /** Builds the cluster reader bound to the caller's token. */
+  createReader(token: string): AgentSandboxClusterReader;
+  /** Starts the exec session against the resolved target. */
+  startExec(target: AgentSandboxExecTarget, command: ExecCommand): MockExecSession;
+  /** Whether the caller's token is still valid, checked on every tick. */
+  validateToken(token: string): boolean;
+  /** The caller id the token's claims name, or undefined when they name none. */
+  getCallerId(token: string): string | undefined;
+  /** How often a supervised session is pinged and re-checked. */
+  keepAliveIntervalMs: number;
+}
+
+/** The audit fields logged for a connection. Never terminal payload. */
+interface AgentSandboxExecAuditContext {
+  userId?: string;
+  namespace?: string;
+  sandboxName?: string;
+  podName?: string;
+  containerName?: string;
+}
+
+/**
+ * KNOWN-OPEN, self-contained:
+ * - The security review of the authentication and authorization path of
+ *   this route is pending.
+ * - In a multi-replica deployment, an exec connection must stay pinned to
+ *   a single backend replica for its whole lifetime.
+ *
+ * Builds the exec connection handler from the given collaborators. The
+ * handler is the whole relay: it refuses upgrades that carry no token, a
+ * foreign origin, or no exec subprotocol; it takes the target from the
+ * server-side resolution only (a client-named pod or container is refused
+ * outright); and once the session runs, it relays frames both ways while
+ * the supervisor keeps re-proving on every keep-alive tick that the
+ * session may stay open.
+ *
+ * Every refusal is sent to the client as an `error` frame carrying the
+ * machine-readable denial code, and the socket is closed with 1008. The
+ * audit log records who connected to which sandbox — never what crosses
+ * the terminal.
+ *
+ * @param deps the collaborators, injectable for tests
+ * @returns the WebSocket handler of the exec route
+ */
+export function createAgentSandboxExecHandler(
+  deps: AgentSandboxExecDeps,
+): (ws: WebSocket, request: FastifyRequest) => void {
+  return (ws: WebSocket, request: FastifyRequest): void => {
+    void runConnection(ws, request).catch((error: unknown) => {
+      // runConnection handles its own failures; this net only guards a
+      // failure raised while tearing a failed connection down.
+      logger.error(error, 'Agent sandbox exec: the connection could not be closed.');
+    });
+  };
+
+  async function runConnection(ws: WebSocket, request: FastifyRequest): Promise<void> {
+    // One unique id per connection: the registry refuses duplicates.
+    const sessionId = randomUUID();
+    const audit: AgentSandboxExecAuditContext = {};
+    let session: MockExecSession | undefined;
+    let stopSupervision: (() => void) | undefined;
+    let connected = false;
+    let finished = false;
+
+    const send = (frame: ExecServerFrame): void => {
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify(frame));
+      }
+    };
+
+    // The single teardown path: stops supervision and frees the registry
+    // slot. Safe to call more than once.
+    const finish = (): void => {
+      if (finished) {
+        return;
+      }
+      finished = true;
+      stopSupervision?.();
+      deps.registry.close(sessionId);
+    };
+
+    // Sends the denial frame, audits it, and closes the socket. Safe to
+    // call more than once and after teardown.
+    const deny = (code: ExecDenialCode, message: string): void => {
+      if (finished) {
+        return;
+      }
+      logger.info({ ...audit }, `Agent sandbox exec connection refused: ${code}.`);
+      send({ op: 'error', code, message });
+      finish();
+      session?.close();
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.close(1008);
+      }
+    };
+
+    const logDisconnect = (): void => {
+      if (!connected || finished) {
+        return;
+      }
+      logger.info({ ...audit }, 'Agent sandbox exec connection closed.');
+    };
+
+    ws.on('close', () => {
+      logDisconnect();
+      finish();
+      session?.close();
+    });
+    ws.on('error', (error: Error) => {
+      logger.error(error, 'Agent sandbox exec: the connection failed.');
+      logDisconnect();
+      finish();
+      session?.close();
+    });
+    ws.on('message', (data: WebSocket.Data) => {
+      if (finished || session === undefined) {
+        return;
+      }
+      const frame = parseClientFrame(data);
+      if (!frame) {
+        return;
+      }
+      switch (frame.op) {
+        case 'input':
+          session.write(frame.data);
+          deps.registry.touch(sessionId);
+          break;
+        case 'resize':
+          session.resize(frame.cols, frame.rows);
+          break;
+        case 'close':
+          session.close();
+          break;
+      }
+    });
+
+    try {
+      // The caller's token: the credential of every step that follows.
+      const token = getExecConnectionToken(request);
+      if (!token) {
+        deny(EXEC_DENIAL.UNAUTHENTICATED, 'The exec connection must carry the caller token.');
+        return;
+      }
+
+      // The upgrade guard: the caller must be the dashboard's own site,
+      // speaking the exec channel protocol.
+      try {
+        assertAllowedExecUpgrade(request);
+      } catch (error) {
+        if (error instanceof AgentSandboxExecDeniedError) {
+          deny(error.code, error.message);
+          return;
+        }
+        throw error;
+      }
+
+      // The query names a sandbox, never a pod or container: the target is
+      // chosen by the server-side resolution only.
+      const query = readQuery(request);
+      if ('pod' in query || 'container' in query) {
+        deny(
+          EXEC_DENIAL.CLIENT_TARGET_REFUSED,
+          'The exec target is chosen by the server; a client-named pod or container is never used.',
+        );
+        return;
+      }
+      const namespace = readStringParam(query, 'namespace');
+      const sandboxName = readStringParam(query, 'sandboxName');
+      const command = readStringParam(query, 'command');
+      if (!namespace || !sandboxName || (command !== 'agent' && command !== 'shell')) {
+        deny(
+          EXEC_DENIAL.INVALID_REQUEST,
+          'The exec request must name a namespace, a sandbox, and a command of "agent" or "shell".',
+        );
+        return;
+      }
+      audit.namespace = namespace;
+      audit.sandboxName = sandboxName;
+
+      // The caller id the token claims.
+      const callerId = deps.getCallerId(token);
+      if (!callerId) {
+        deny(
+          EXEC_DENIAL.UNAUTHENTICATED,
+          'The token of the exec connection does not name a caller.',
+        );
+        return;
+      }
+      audit.userId = callerId;
+
+      // The session slot is reserved before the target is resolved, so the
+      // per-user cap holds even while a resolution is in flight.
+      try {
+        deps.registry.open({
+          userId: callerId,
+          sessionId,
+          touch: () => deps.registry.touch(sessionId),
+          close: denialCode => deny(denialCode, describeTeardown(denialCode)),
+        });
+      } catch (error) {
+        if (error instanceof AgentSandboxExecDeniedError) {
+          deny(error.code, error.message);
+          return;
+        }
+        throw error;
+      }
+
+      // The target is resolved with the caller's own reader, so every read
+      // is subject to the caller's authorization.
+      const reader = deps.createReader(token);
+      let target: AgentSandboxExecTarget;
+      try {
+        target = await deps.resolveTarget({ callerId, namespace, sandboxName }, reader);
+      } catch (error) {
+        if (error instanceof AgentSandboxExecDeniedError) {
+          deny(error.code, error.message);
+          return;
+        }
+        logger.error(error, 'Agent sandbox exec: resolving the exec target failed.');
+        deny(
+          EXEC_DENIAL.SANDBOX_TARGET_CHANGED,
+          'The exec target of the agent sandbox could not be resolved.',
+        );
+        return;
+      }
+      if (finished) {
+        // The socket died while the target was being resolved.
+        return;
+      }
+      audit.podName = target.podName;
+      audit.containerName = target.containerName;
+
+      // The session runs and its streams are wired to the socket.
+      session = deps.startExec(target, command);
+      session.onOutput((data: string) => send({ op: 'output', data }));
+      session.onExit((exitCode: number) => {
+        if (finished) {
+          return;
+        }
+        send({ op: 'exit', exitCode });
+        finish();
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.close(1000);
+        }
+      });
+
+      // Supervision re-proves the session on every keep-alive tick: the
+      // token must still be valid and the re-resolved target must still be
+      // the pod the session is attached to.
+      stopSupervision = startExecSupervision(
+        {
+          sendKeepAlive: () => send({ op: 'keep-alive' }),
+          close: denialCode => deny(denialCode, describeTeardown(denialCode)),
+        },
+        {
+          currentPodName: target.podName,
+          validateToken: () => deps.validateToken(token),
+          reResolveTarget: () => deps.resolveTarget({ callerId, namespace, sandboxName }, reader),
+          keepAliveIntervalMs: deps.keepAliveIntervalMs,
+        },
+      );
+
+      connected = true;
+      logger.info({ ...audit }, 'Agent sandbox exec connection opened.');
+    } catch (error) {
+      logger.error(error, 'Agent sandbox exec: the connection failed unexpectedly.');
+      deny(EXEC_DENIAL.SANDBOX_TARGET_CHANGED, 'The exec connection failed unexpectedly.');
+    }
+  }
+}
+
+/** Reads the parsed query of an upgrade request as a string-valued record. */
+function readQuery(request: FastifyRequest): Record<string, unknown> {
+  const query: unknown = request.query;
+  if (typeof query !== 'object' || query === null) {
+    return {};
+  }
+  return query as Record<string, unknown>;
+}
+
+/** Reads a query parameter as a non-empty string, or undefined. */
+function readStringParam(query: Record<string, unknown>, name: string): string | undefined {
+  const value = query[name];
+  return typeof value === 'string' && value.length > 0 ? value : undefined;
+}
+
+/** Parses a socket message into a client frame, or undefined when malformed. */
+function parseClientFrame(data: WebSocket.Data): ExecClientFrame | undefined {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(data.toString());
+  } catch {
+    return undefined;
+  }
+  return isExecClientFrame(parsed) ? parsed : undefined;
+}
+
+/** Narrows an unknown value to a well-formed client frame. */
+function isExecClientFrame(value: unknown): value is ExecClientFrame {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+  const record = value as { op?: unknown; data?: unknown; cols?: unknown; rows?: unknown };
+  switch (record.op) {
+    case 'input':
+      return typeof record.data === 'string';
+    case 'resize':
+      return typeof record.cols === 'number' && typeof record.rows === 'number';
+    case 'close':
+      return true;
+    default:
+      return false;
+  }
+}
+
+/** The client-facing message of a teardown the server initiated. */
+function describeTeardown(code: ExecDenialCode): string {
+  switch (code) {
+    case EXEC_DENIAL.IDLE_TIMEOUT:
+      return 'The exec session stayed silent for too long and was closed.';
+    case EXEC_DENIAL.TOKEN_EXPIRED:
+      return 'The token of the exec connection is no longer valid.';
+    case EXEC_DENIAL.SANDBOX_TARGET_CHANGED:
+      return 'The exec target of the agent sandbox changed; the session was closed.';
+    default:
+      return 'The exec session was closed.';
+  }
+}
+
+/**
+ * Builds the default collaborators from the environment: the registry
+ * configured through the exec session variables, the target resolver, the
+ * mock exec port, and the mock token validator.
+ */
+function createDefaultAgentSandboxExecDeps(): AgentSandboxExecDeps {
+  const tokenValidator = createMockTokenValidator();
+  return {
+    registry: new ExecSessionRegistry({
+      maxSessionsPerUser:
+        parsePositiveIntegerEnv(process.env[ENV_MAX_SESSIONS_PER_USER]) ??
+        DEFAULT_MAX_SESSIONS_PER_USER,
+      idleTimeoutMs:
+        parsePositiveIntegerEnv(process.env[ENV_IDLE_TIMEOUT_MS]) ?? DEFAULT_IDLE_TIMEOUT_MS,
+    }),
+    resolveTarget: resolveAgentSandboxExecTarget,
+    createReader: createMockClusterReader,
+    startExec: startMockExecSession,
+    validateToken: token => tokenValidator.validate(token),
+    getCallerId: getExecCallerId,
+    keepAliveIntervalMs:
+      parsePositiveIntegerEnv(process.env[ENV_KEEP_ALIVE_INTERVAL_MS]) ??
+      DEFAULT_KEEP_ALIVE_INTERVAL_MS,
+  };
+}
+
+/** The exec connection handler wired to the default collaborators. */
+export const agentSandboxExecHandler: (ws: WebSocket, request: FastifyRequest) => void =
+  createAgentSandboxExecHandler(createDefaultAgentSandboxExecDeps());
+
+/**
+ * Registers the exec channel: a dedicated WebSocket route, separate from
+ * the object-watch channel.
+ */
+export function registerAgentSandboxExecRoute(instance: FastifyInstance): void {
+  instance.register(async server => {
+    server.get(`${baseApiPath}/agent-sandbox/exec`, { websocket: true }, agentSandboxExecHandler);
+  });
+}
