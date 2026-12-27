@@ -32,6 +32,7 @@ import { connect, ConnectedProps } from 'react-redux';
 import { NavigateFunction } from 'react-router-dom';
 
 import AgentActionModals from '@/components/AgentSpace/AgentActionModals';
+import AgentEvents from '@/components/AgentSpace/AgentEvents';
 import {
   EMPTY_VALUE,
   getProviderName,
@@ -401,7 +402,11 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
         return this.renderOverviewTab();
       case 'events':
         return (
-          <p data-testid="agent-events-placeholder">The agent events are not available yet.</p>
+          <AgentEvents
+            namespace={this.props.namespace}
+            agentName={this.props.agentName}
+            devWorkspaceUid={this.state.devworkspace?.metadata.uid}
+          />
         );
       case 'agent':
         return <p data-testid="agent-tab-placeholder">Available in a future update.</p>;

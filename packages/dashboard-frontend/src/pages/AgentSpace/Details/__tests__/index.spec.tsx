@@ -14,7 +14,9 @@ import {
   AGENT_SANDBOX_PROVIDER_ATTRIBUTE,
   AGENT_SANDBOX_WORKLOAD_KIND,
   AGENT_SANDBOX_WORKLOAD_KIND_ATTRIBUTE,
+  api,
 } from '@eclipse-che/common';
+import { CoreV1Event } from '@kubernetes/client-node';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import React from 'react';
 import { Provider } from 'react-redux';
@@ -29,6 +31,7 @@ import {
   startAgentSandbox,
   stopAgentSandbox,
 } from '@/services/backend-client/agentSandboxApi';
+import { fetchEvents } from '@/services/backend-client/eventsApi';
 import devfileApi from '@/services/devfileApi';
 import { getFormattedDate } from '@/services/helpers/dates';
 import { che } from '@/services/models';
@@ -39,6 +42,10 @@ jest.mock('@/services/backend-client/agentSandboxApi', () => ({
   getAgentSandbox: jest.fn(),
   startAgentSandbox: jest.fn(),
   stopAgentSandbox: jest.fn(),
+}));
+
+jest.mock('@/services/backend-client/eventsApi', () => ({
+  fetchEvents: jest.fn(),
 }));
 
 const unsubscribeMock = jest.fn();
@@ -71,6 +78,8 @@ describe('AgentSpaceDetails', () => {
     jest.mocked(startAgentSandbox).mockReset();
     jest.mocked(stopAgentSandbox).mockReset();
     jest.mocked(deleteAgentSandbox).mockReset();
+    jest.mocked(fetchEvents).mockReset();
+    jest.mocked(fetchEvents).mockResolvedValue(buildEventList([buildAgentEvent()]));
   });
 
   it('should navigate home and neither watch nor fetch when the feature flag is off', () => {
@@ -145,7 +154,9 @@ describe('AgentSpaceDetails', () => {
     expect(screen.getByText('Policy')).toBeInTheDocument();
     expect(screen.getByText('Creation time')).toBeInTheDocument();
     expect(screen.getByText(providerName)).toBeInTheDocument();
-    expect(screen.getAllByText(agentName)).toHaveLength(2);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(agentName);
+    const overviewTab = screen.getByRole('tabpanel', { name: 'Overview' });
+    expect(within(overviewTab).getAllByText(agentName)).toHaveLength(1);
     expect(screen.getByText(image)).toBeInTheDocument();
     expect(screen.getByText('Default')).toBeInTheDocument();
     expect(screen.getByText(/admin-owned/)).toBeInTheDocument();
@@ -170,7 +181,7 @@ describe('AgentSpaceDetails', () => {
     }
   });
 
-  it('should switch to the tab locations of the Events, Agent, and Terminal placeholders without extra api calls', async () => {
+  it('should switch to the tab locations of the Events, Agent, and Terminal tabs without extra api calls', async () => {
     renderComponent(true);
 
     await waitFor(() =>
@@ -179,7 +190,10 @@ describe('AgentSpaceDetails', () => {
 
     fireEvent.click(screen.getByRole('tab', { name: 'Events' }));
     expect(navigateMock).toHaveBeenCalledWith(`/agents/${namespace}/${agentName}/events`);
-    expect(screen.getByTestId('agent-events-placeholder')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText('The agent sandbox started.')).toBeInTheDocument());
+    expect(screen.getByRole('tabpanel', { name: 'Events' })).toBeVisible();
+    expect(screen.getByText('Repository')).not.toBeVisible();
+    expect(jest.mocked(fetchEvents)).toHaveBeenCalledWith(namespace);
 
     fireEvent.click(screen.getByRole('tab', { name: 'Agent' }));
     expect(navigateMock).toHaveBeenCalledWith(`/agents/${namespace}/${agentName}/agent`);
@@ -194,6 +208,8 @@ describe('AgentSpaceDetails', () => {
     );
 
     expect(getAgentSandbox).toHaveBeenCalledTimes(1);
+    // once before the sandbox is loaded, and once more when the devworkspace uid is known
+    expect(jest.mocked(fetchEvents)).toHaveBeenCalledTimes(2);
   });
 
   it('should prefer the route tab id over the default tab', async () => {
@@ -604,6 +620,19 @@ describe('AgentSpaceDetails', () => {
       },
       status: { phase: 'Starting', devworkspaceId: 'test-devworkspace-id' },
     } as devfileApi.DevWorkspace;
+  }
+
+  function buildAgentEvent(): CoreV1Event {
+    return {
+      message: 'The agent sandbox started.',
+      lastTimestamp: '2026-12-01T10:00:00Z' as unknown as Date,
+      involvedObject: { kind: 'DevWorkspace', name: agentName, uid: 'test-uid' },
+      metadata: { uid: 'event-uid-1', resourceVersion: '1' },
+    };
+  }
+
+  function buildEventList(events: CoreV1Event[]): api.IEventList {
+    return { items: events, metadata: {} } as api.IEventList;
   }
 
   function renderComponent(
