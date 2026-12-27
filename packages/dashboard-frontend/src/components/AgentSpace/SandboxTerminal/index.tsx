@@ -18,6 +18,14 @@ import type { ExecCommand, ExecDenialCode } from '@/services/agentSpace/execProt
 import { type ExecConnection, openExecConnection } from '@/services/agentSpace/execWebSocket';
 
 /**
+ * The largest PTY output buffered while the lazily-loaded terminal does not
+ * exist yet. Beyond it the oldest chunks are dropped: a terminal that mounts
+ * late shows the newest output, and an unbounded buffer cannot grow while
+ * the terminal is missing.
+ */
+const MAX_PENDING_OUTPUT_BYTES = 256 * 1024;
+
+/**
  * v1 terminal design notes:
  *
  * - Every connection starts an ephemeral PTY inside the sandbox. The session
@@ -220,8 +228,11 @@ const SandboxTerminal: React.FunctionComponent<SandboxTerminalProps> = ({
   const sessionLiveRef = useRef(false);
   // PTY output that arrived before the lazily-loaded terminal existed. The
   // buffer belongs to the current connection: it is reset whenever a new
-  // connection opens, so a fresh session never flushes stale frames.
+  // connection opens, so a fresh session never flushes stale frames. Its
+  // total size is capped: while the terminal is missing nothing drains the
+  // buffer, so the oldest chunks are dropped beyond the cap.
   const pendingOutputRef = useRef<string[]>([]);
+  const pendingOutputBytesRef = useRef(0);
 
   const fitAndNotify = useCallback(() => {
     const terminal = terminalRef.current;
@@ -255,6 +266,7 @@ const SandboxTerminal: React.FunctionComponent<SandboxTerminalProps> = ({
     setState('connecting');
     sessionLiveRef.current = false;
     pendingOutputRef.current = [];
+    pendingOutputBytesRef.current = 0;
     let active = true;
     const connection = openExecConnection(namespace, agentName, command, {
       onOpen: () => {
@@ -274,8 +286,19 @@ const SandboxTerminal: React.FunctionComponent<SandboxTerminalProps> = ({
           terminal.write(data);
         } else {
           // The xterm chunk loads lazily after the first open; hold early
-          // PTY output (prompt, MOTD) until the terminal exists.
+          // PTY output (prompt, MOTD) until the terminal exists. Past the
+          // cap the oldest chunks are dropped — the newest output is what
+          // a late-mounting terminal needs, and nothing drains the buffer
+          // while the terminal is missing.
           pendingOutputRef.current.push(data);
+          pendingOutputBytesRef.current += data.length;
+          while (
+            pendingOutputBytesRef.current > MAX_PENDING_OUTPUT_BYTES &&
+            pendingOutputRef.current.length > 1
+          ) {
+            const dropped = pendingOutputRef.current.shift();
+            pendingOutputBytesRef.current -= dropped?.length ?? 0;
+          }
         }
       },
       onError: (code: string) => {
@@ -347,6 +370,7 @@ const SandboxTerminal: React.FunctionComponent<SandboxTerminalProps> = ({
         // yet, then let subsequent frames write directly.
         const pendingOutput = pendingOutputRef.current;
         pendingOutputRef.current = [];
+        pendingOutputBytesRef.current = 0;
         pendingOutput.forEach(chunk => terminal.write(chunk));
 
         const resizeObserver = new ResizeObserver(() => fitAndNotify());
@@ -367,8 +391,13 @@ const SandboxTerminal: React.FunctionComponent<SandboxTerminalProps> = ({
       })
       .catch(() => {
         // A failed xterm chunk download must surface as the error state
-        // (alert + Reconnect), never a silent blank terminal.
+        // (alert + Reconnect), never a silent blank terminal — and the
+        // connection must not survive it: no terminal will ever consume
+        // its output again, and its pending buffer would grow unbounded.
         if (active) {
+          connectionRef.current?.close();
+          connectionRef.current = null;
+          sessionLiveRef.current = false;
           setState('error');
         }
       });
