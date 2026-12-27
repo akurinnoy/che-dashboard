@@ -565,6 +565,107 @@ describe('AgentSpaceList', () => {
     expect(within(reopenedDialog).getByRole('button', { name: 'Confirm' })).toBeEnabled();
   });
 
+  it('should keep the reopened stop confirmation untouched when a canceled stop rejects late', async () => {
+    jest.mocked(listAgentSandboxes).mockResolvedValue([buildListEntry()]);
+    let rejectStop!: (reason: Error) => void;
+    jest
+      .mocked(stopAgentSandbox)
+      .mockImplementationOnce(
+        () => new Promise<devfileApi.DevWorkspace>((_resolve, reject) => (rejectStop = reject)),
+      );
+
+    renderComponent(true);
+
+    await waitFor(() => expect(screen.getByRole('grid')).toBeInTheDocument());
+
+    // start the agent stop and cancel it while it hangs
+    const kebab = () => buildKebabToggle('agent-sandbox-abcd1234');
+    fireEvent.click(kebab());
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Stop' }));
+    const firstDialog = screen.getByRole('dialog', { name: 'Stop agent?' });
+    fireEvent.click(within(firstDialog).getByRole('button', { name: 'Confirm' }));
+    await waitFor(() =>
+      expect(stopAgentSandbox).toHaveBeenCalledWith(namespace, 'agent-sandbox-abcd1234'),
+    );
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    // reopen the same agent's stop confirmation without confirming it
+    fireEvent.click(kebab());
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Stop' }));
+    const reopenedDialog = screen.getByRole('dialog', { name: 'Stop agent?' });
+    expect(within(reopenedDialog).getByText(/agent-sandbox-abcd1234/)).toBeInTheDocument();
+    expect(within(reopenedDialog).getByRole('button', { name: 'Confirm' })).toBeEnabled();
+
+    await act(async () => {
+      rejectStop(
+        new Error(
+          "Failed to stop the agent sandbox 'agent-sandbox-abcd1234'. The gateway is unreachable.",
+        ),
+      );
+    });
+
+    const liveDialog = screen.getByRole('dialog', { name: 'Stop agent?' });
+    expect(
+      within(liveDialog).getByText(
+        "Are you sure you want to stop the agent 'agent-sandbox-abcd1234'?",
+      ),
+    ).toBeInTheDocument();
+    expect(within(liveDialog).getByRole('button', { name: 'Confirm' })).toBeEnabled();
+    expect(screen.queryByTestId('agents-list-error')).toBeNull();
+    expect(
+      screen.getByRole('row', { name: /agent-sandbox-abcd1234/, hidden: true }),
+    ).toBeInTheDocument();
+  });
+
+  it('should keep the reopened stop confirmation untouched when a canceled stop resolves late', async () => {
+    jest.mocked(listAgentSandboxes).mockResolvedValue([buildListEntry()]);
+    let resolveStop!: (devworkspace: devfileApi.DevWorkspace) => void;
+    jest
+      .mocked(stopAgentSandbox)
+      .mockImplementationOnce(
+        () => new Promise<devfileApi.DevWorkspace>(resolve => (resolveStop = resolve)),
+      );
+
+    renderComponent(true);
+
+    await waitFor(() => expect(screen.getByRole('grid')).toBeInTheDocument());
+
+    // start the agent stop and cancel it while it hangs
+    const kebab = () => buildKebabToggle('agent-sandbox-abcd1234');
+    fireEvent.click(kebab());
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Stop' }));
+    const firstDialog = screen.getByRole('dialog', { name: 'Stop agent?' });
+    fireEvent.click(within(firstDialog).getByRole('button', { name: 'Confirm' }));
+    await waitFor(() =>
+      expect(stopAgentSandbox).toHaveBeenCalledWith(namespace, 'agent-sandbox-abcd1234'),
+    );
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    // reopen the same agent's stop confirmation without confirming it
+    fireEvent.click(kebab());
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Stop' }));
+    const reopenedDialog = screen.getByRole('dialog', { name: 'Stop agent?' });
+    expect(within(reopenedDialog).getByText(/agent-sandbox-abcd1234/)).toBeInTheDocument();
+    expect(within(reopenedDialog).getByRole('button', { name: 'Confirm' })).toBeEnabled();
+
+    await act(async () => {
+      resolveStop(buildStoppedDevWorkspace());
+    });
+
+    const liveDialog = screen.getByRole('dialog', { name: 'Stop agent?' });
+    expect(within(liveDialog).getByText(/agent-sandbox-abcd1234/)).toBeInTheDocument();
+    expect(within(liveDialog).getByRole('button', { name: 'Confirm' })).toBeEnabled();
+    expect(screen.queryByTestId('agents-list-error')).toBeNull();
+    // the row reflects the stale success, but the reopened modal must stay open
+    expect(
+      within(screen.getByRole('row', { name: /agent-sandbox-abcd1234/, hidden: true })).getByText(
+        'Stopped',
+      ),
+    ).toBeInTheDocument();
+  });
+
   it('should open the delete confirmation from the kebab Delete action', async () => {
     jest.mocked(listAgentSandboxes).mockResolvedValue([buildStoppedListEntry()]);
 
