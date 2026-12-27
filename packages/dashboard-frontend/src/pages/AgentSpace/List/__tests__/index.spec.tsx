@@ -737,6 +737,57 @@ describe('AgentSpaceList', () => {
     ).toBeInTheDocument();
   });
 
+  it('should keep the second delete attempt of the same agent pending when the canceled first attempt resolves late', async () => {
+    jest.mocked(listAgentSandboxes).mockResolvedValue([buildStoppedListEntry()]);
+    let resolveFirstDelete!: () => void;
+    let resolveSecondDelete!: () => void;
+    jest
+      .mocked(deleteAgentSandbox)
+      .mockImplementationOnce(() => new Promise<void>(resolve => (resolveFirstDelete = resolve)))
+      .mockImplementationOnce(() => new Promise<void>(resolve => (resolveSecondDelete = resolve)));
+
+    renderComponent(true);
+
+    await waitFor(() => expect(screen.getByRole('grid')).toBeInTheDocument());
+
+    // start the first delete of the agent and cancel it while it is in flight
+    const kebab = () => buildKebabToggle('agent-sandbox-abcd1234');
+    fireEvent.click(kebab());
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+    const firstDialog = screen.getByRole('dialog', { name: 'Delete agent?' });
+    fireEvent.click(within(firstDialog).getByRole('button', { name: 'Delete' }));
+    await waitFor(() =>
+      expect(deleteAgentSandbox).toHaveBeenCalledWith(namespace, 'agent-sandbox-abcd1234', false),
+    );
+    fireEvent.click(within(firstDialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    // confirm the delete of the same agent again
+    fireEvent.click(kebab());
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+    const secondDialog = screen.getByRole('dialog', { name: 'Delete agent?' });
+    fireEvent.click(within(secondDialog).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(deleteAgentSandbox).toHaveBeenCalledTimes(2));
+    expect(within(secondDialog).getByRole('button', { name: 'Delete' })).toBeDisabled();
+
+    // the stale first attempt must not touch the second attempt's pending state
+    await act(async () => {
+      resolveFirstDelete();
+    });
+
+    const liveDialog = screen.getByRole('dialog', { name: 'Delete agent?' });
+    expect(within(liveDialog).getByText(/agent-sandbox-abcd1234/)).toBeInTheDocument();
+    expect(within(liveDialog).getByRole('button', { name: 'Delete' })).toBeDisabled();
+    expect(screen.queryByTestId('agent-delete-error')).toBeNull();
+
+    await act(async () => {
+      resolveSecondDelete();
+    });
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(deleteAgentSandbox).toHaveBeenCalledTimes(2);
+  });
+
   it('should keep another agent delete modal open when a canceled delete rejects late', async () => {
     jest
       .mocked(listAgentSandboxes)

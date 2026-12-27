@@ -48,6 +48,13 @@ export class AgentEvents extends React.PureComponent<Props, State> {
   };
 
   private isUnmounted = false;
+  /**
+   * Token of the latest events request. Each request captures the current
+   * value; a resolution is only applied while the captured token is still the
+   * latest one, so an older response settling after a newer one cannot
+   * overwrite the newer snapshot.
+   */
+  private requestToken = 0;
 
   public componentDidMount(): void {
     this.loadEvents();
@@ -70,10 +77,11 @@ export class AgentEvents extends React.PureComponent<Props, State> {
 
   private loadEvents(): void {
     const { namespace } = this.props;
+    const requestToken = ++this.requestToken;
     this.setState({ isEventsPending: true, error: undefined });
     fetchEvents(namespace)
       .then(eventList => {
-        if (this.isUnmounted) {
+        if (this.isUnmounted || this.requestToken !== requestToken) {
           return;
         }
         const events = eventList.items
@@ -83,7 +91,7 @@ export class AgentEvents extends React.PureComponent<Props, State> {
         this.setState({ events, isEventsPending: false, error: undefined });
       })
       .catch(e => {
-        if (this.isUnmounted) {
+        if (this.isUnmounted || this.requestToken !== requestToken) {
           return;
         }
         this.setState({ isEventsPending: false, error: helpers.errors.getMessage(e) });

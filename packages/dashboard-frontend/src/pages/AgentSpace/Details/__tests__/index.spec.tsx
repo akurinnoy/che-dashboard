@@ -560,6 +560,106 @@ describe('AgentSpaceDetails', () => {
     expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running');
   });
 
+  it('should not navigate away when a canceled delete resolves late', async () => {
+    let resolveDelete!: () => void;
+    jest
+      .mocked(deleteAgentSandbox)
+      .mockReturnValue(new Promise<void>(resolve => (resolveDelete = resolve)));
+
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running'),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    const dialog = screen.getByRole('dialog', { name: 'Delete agent?' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    await waitFor(() =>
+      expect(deleteAgentSandbox).toHaveBeenCalledWith(namespace, agentName, false),
+    );
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    await act(async () => {
+      resolveDelete();
+    });
+
+    expect(navigateMock).not.toHaveBeenCalledWith(ROUTE.AGENT_SPACE_LIST);
+    expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running');
+  });
+
+  it('should not show the delete error when a canceled delete rejects late', async () => {
+    let rejectDelete!: (reason: Error) => void;
+    jest
+      .mocked(deleteAgentSandbox)
+      .mockReturnValue(new Promise<void>((_resolve, reject) => (rejectDelete = reject)));
+
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running'),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    const dialog = screen.getByRole('dialog', { name: 'Delete agent?' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    await waitFor(() =>
+      expect(deleteAgentSandbox).toHaveBeenCalledWith(namespace, agentName, false),
+    );
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    // re-open the delete confirmation without confirming again
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    const reopenedDialog = screen.getByRole('dialog', { name: 'Delete agent?' });
+
+    await act(async () => {
+      rejectDelete(new Error(`Failed to delete the agent sandbox '${agentName}'. boom`));
+    });
+
+    expect(within(reopenedDialog).queryByTestId('agent-delete-error')).toBeNull();
+    expect(screen.queryByTestId('agent-details-error')).toBeNull();
+    expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running');
+  });
+
+  it('should keep a reopened stop confirmation untouched when a canceled stop rejects late', async () => {
+    let rejectStop!: (reason: Error) => void;
+    jest
+      .mocked(stopAgentSandbox)
+      .mockReturnValue(
+        new Promise<devfileApi.DevWorkspace>((_resolve, reject) => (rejectStop = reject)),
+      );
+
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running'),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+    const dialog = screen.getByRole('dialog', { name: 'Stop agent?' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm' }));
+    await waitFor(() => expect(stopAgentSandbox).toHaveBeenCalledWith(namespace, agentName));
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    // re-open the stop confirmation without confirming again
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+    expect(screen.getByRole('dialog', { name: 'Stop agent?' })).toBeInTheDocument();
+
+    await act(async () => {
+      rejectStop(new Error(`Failed to stop the agent sandbox '${agentName}'. boom`));
+    });
+
+    expect(screen.getByRole('dialog', { name: 'Stop agent?' })).toBeInTheDocument();
+    expect(screen.queryByTestId('agent-details-error')).toBeNull();
+    expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running');
+  });
+
   function buildDevWorkspace(): devfileApi.DevWorkspace {
     return {
       apiVersion: 'workspace.devfile.io/v1alpha2',

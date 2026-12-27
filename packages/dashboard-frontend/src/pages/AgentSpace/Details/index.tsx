@@ -143,6 +143,15 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
   private isUnmounted = false;
   /** Whether the watch already delivered a live update; once true, the initial fetch result is stale and ignored. */
   private watchDeliveredUpdate = false;
+  /**
+   * Request tokens of the in-flight lifecycle requests. Each confirmation
+   * captures the current value and a cancel invalidates it; a resolution is
+   * only allowed to touch the page while the captured token is still the
+   * latest one, so a promise settling after a cancel or a newer attempt
+   * cannot navigate away, close a reopened modal, or write its error.
+   */
+  private deleteRequestToken = 0;
+  private actionRequestToken = 0;
 
   public componentDidMount(): void {
     if (!this.props.agentSandboxEnabled) {
@@ -210,6 +219,7 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
   }
 
   private cancelAction(): void {
+    this.actionRequestToken++;
     this.setState({
       pendingAction: undefined,
       pendingDevworkspace: undefined,
@@ -224,6 +234,7 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
       return;
     }
 
+    const requestToken = ++this.actionRequestToken;
     this.setState({ isActionPending: true });
     const request =
       pendingAction === 'start'
@@ -231,7 +242,7 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
         : stopAgentSandbox(namespace, agentName);
     request
       .then(updated => {
-        if (this.isUnmounted) {
+        if (this.isUnmounted || this.actionRequestToken !== requestToken) {
           return;
         }
         this.setState({
@@ -243,7 +254,7 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
         });
       })
       .catch(e => {
-        if (this.isUnmounted) {
+        if (this.isUnmounted || this.actionRequestToken !== requestToken) {
           return;
         }
         this.setState({
@@ -260,6 +271,7 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
   }
 
   private cancelDelete(): void {
+    this.deleteRequestToken++;
     this.setState({
       pendingDeleteDevworkspace: undefined,
       isDeletePending: false,
@@ -269,10 +281,11 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
 
   private confirmDelete(skipCleanup: boolean): void {
     const { namespace, agentName } = this.props;
+    const requestToken = ++this.deleteRequestToken;
     this.setState({ isDeletePending: true, deleteError: undefined });
     deleteAgentSandbox(namespace, agentName, skipCleanup)
       .then(() => {
-        if (this.isUnmounted) {
+        if (this.isUnmounted || this.deleteRequestToken !== requestToken) {
           return;
         }
         this.setState({
@@ -283,7 +296,7 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
         this.props.navigate(buildAgentSpaceListLocation());
       })
       .catch(e => {
-        if (this.isUnmounted) {
+        if (this.isUnmounted || this.deleteRequestToken !== requestToken) {
           return;
         }
         this.setState({ isDeletePending: false, deleteError: helpers.errors.getMessage(e) });

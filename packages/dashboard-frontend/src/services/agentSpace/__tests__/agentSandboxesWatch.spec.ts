@@ -217,6 +217,19 @@ describe('subscribeAgentSandboxesWatch', () => {
     expect(onDevWorkspaceDeleted).not.toHaveBeenCalled();
   });
 
+  it('should not forward a message that is not a devworkspace message', () => {
+    subscribe();
+    const listener = getRegisteredListener();
+
+    listener({
+      eventPhase: api.webSocket.EventPhase.ERROR,
+      status: {},
+    } as api.webSocket.NotificationMessage);
+
+    expect(onDevWorkspaceChange).not.toHaveBeenCalled();
+    expect(onDevWorkspaceDeleted).not.toHaveBeenCalled();
+  });
+
   it('should remove the registered listener exactly once on unsubscribe', () => {
     const handle = subscribe();
     const listener = getRegisteredListener();

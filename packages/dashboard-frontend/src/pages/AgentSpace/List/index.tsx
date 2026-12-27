@@ -85,6 +85,15 @@ export class AgentSpaceList extends React.PureComponent<Props, State> {
   private watchHandle: AgentSandboxesWatchHandle | undefined;
   private isUnmounted = false;
   /**
+   * Request tokens of the in-flight lifecycle requests. Each confirmation
+   * captures the current value; a resolution is only allowed to touch the
+   * modal state while the captured token is still the latest one, so a
+   * promise settling after a newer attempt of the same agent started cannot
+   * corrupt the newer attempt's pending state.
+   */
+  private deleteRequestToken = 0;
+  private actionRequestToken = 0;
+  /**
    * Whether a watch event delivered a live update while the current fetch was in
    * flight; the fetch result is then stale and ignored. Reset at the start of
    * every fetch so a user-triggered retry always applies its own result.
@@ -209,6 +218,7 @@ export class AgentSpaceList extends React.PureComponent<Props, State> {
 
     const agentName = pendingDevworkspace.metadata.name;
     const agentUid = pendingDevworkspace.metadata.uid;
+    const requestToken = ++this.actionRequestToken;
     this.setState({ isActionPending: true });
     const request =
       pendingAction === 'start'
@@ -223,7 +233,10 @@ export class AgentSpaceList extends React.PureComponent<Props, State> {
           const agents = prevState.agents.map(agent =>
             agent.metadata.name === updated.metadata.name ? updated : agent,
           );
-          if (prevState.pendingDevworkspace?.metadata.uid !== agentUid) {
+          if (
+            this.actionRequestToken !== requestToken ||
+            prevState.pendingDevworkspace?.metadata.uid !== agentUid
+          ) {
             return { ...prevState, agents };
           }
           return {
@@ -241,7 +254,10 @@ export class AgentSpaceList extends React.PureComponent<Props, State> {
           return;
         }
         this.setState(prevState => {
-          if (prevState.pendingDevworkspace?.metadata.uid !== agentUid) {
+          if (
+            this.actionRequestToken !== requestToken ||
+            prevState.pendingDevworkspace?.metadata.uid !== agentUid
+          ) {
             return prevState;
           }
           return {
@@ -286,6 +302,7 @@ export class AgentSpaceList extends React.PureComponent<Props, State> {
 
     const agentName = pendingDeleteDevworkspace.metadata.name;
     const agentUid = pendingDeleteDevworkspace.metadata.uid;
+    const requestToken = ++this.deleteRequestToken;
     this.setState({ isDeletePending: true, deleteError: undefined });
     deleteAgentSandbox(defaultNamespace, agentName, skipCleanup)
       .then(() => {
@@ -294,7 +311,10 @@ export class AgentSpaceList extends React.PureComponent<Props, State> {
         }
         this.setState(prevState => {
           const agents = prevState.agents.filter(agent => agent.metadata.uid !== agentUid);
-          if (prevState.pendingDeleteDevworkspace?.metadata.uid !== agentUid) {
+          if (
+            this.deleteRequestToken !== requestToken ||
+            prevState.pendingDeleteDevworkspace?.metadata.uid !== agentUid
+          ) {
             return { ...prevState, agents };
           }
           return {
@@ -311,7 +331,10 @@ export class AgentSpaceList extends React.PureComponent<Props, State> {
           return;
         }
         this.setState(prevState => {
-          if (prevState.pendingDeleteDevworkspace?.metadata.uid !== agentUid) {
+          if (
+            this.deleteRequestToken !== requestToken ||
+            prevState.pendingDeleteDevworkspace?.metadata.uid !== agentUid
+          ) {
             return prevState;
           }
           return {

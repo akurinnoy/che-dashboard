@@ -12,7 +12,7 @@
 
 import { api } from '@eclipse-che/common';
 import { CoreV1Event } from '@kubernetes/client-node';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import { format } from 'date-fns';
 import React from 'react';
 
@@ -43,17 +43,30 @@ describe('AgentEvents', () => {
   });
 
   it('should render the events of the agent sandbox with their timestamps', async () => {
+    const newerEventTime = '2026-12-01T10:30:00Z';
+    const newerEvent: CoreV1Event = {
+      ...buildAgentEvent(),
+      message: 'The agent sandbox became ready.',
+      lastTimestamp: newerEventTime as unknown as Date,
+      metadata: { uid: 'event-uid-3', resourceVersion: '3' },
+    };
     jest
       .mocked(fetchEvents)
-      .mockResolvedValue(buildEventList([buildAgentEvent(), buildForeignEvent()]));
+      .mockResolvedValue(buildEventList([buildAgentEvent(), newerEvent, buildForeignEvent()]));
 
     renderComponent();
 
     const items = await screen.findAllByRole('listitem');
-    expect(items).toHaveLength(1);
-    const item = within(items[0]);
-    expect(item.getByText('The agent sandbox started.')).toBeInTheDocument();
-    expect(item.getByTestId('event-time')).toHaveTextContent(
+    expect(items).toHaveLength(2);
+    // the newest event comes first
+    const newestItem = within(items[0]);
+    expect(newestItem.getByText('The agent sandbox became ready.')).toBeInTheDocument();
+    expect(newestItem.getByTestId('event-time')).toHaveTextContent(
+      format(new Date(newerEventTime), 'HH:mm:ss'),
+    );
+    const olderItem = within(items[1]);
+    expect(olderItem.getByText('The agent sandbox started.')).toBeInTheDocument();
+    expect(olderItem.getByTestId('event-time')).toHaveTextContent(
       format(new Date(eventTime), 'HH:mm:ss'),
     );
     expect(screen.queryByText('An unrelated event.')).toBeNull();
@@ -111,6 +124,46 @@ describe('AgentEvents', () => {
 
     expect(jest.mocked(fetchEvents)).toHaveBeenCalledTimes(2);
     await waitFor(() => expect(screen.getByText('No events to show.')).toBeInTheDocument());
+  });
+
+  it('should keep the newer fetch result when an older fetch resolves after it', async () => {
+    let resolveFirst!: (eventList: api.IEventList) => void;
+    let resolveSecond!: (eventList: api.IEventList) => void;
+    jest
+      .mocked(fetchEvents)
+      .mockImplementationOnce(
+        () => new Promise<api.IEventList>(resolve => (resolveFirst = resolve)),
+      )
+      .mockImplementationOnce(
+        () => new Promise<api.IEventList>(resolve => (resolveSecond = resolve)),
+      );
+
+    // the uid-less fetch is in flight when the uid arrives and triggers a second one
+    const { rerender } = render(
+      <AgentEvents namespace={namespace} agentName={agentName} devWorkspaceUid={undefined} />,
+    );
+    rerender(
+      <AgentEvents namespace={namespace} agentName={agentName} devWorkspaceUid={devWorkspaceUid} />,
+    );
+    expect(jest.mocked(fetchEvents)).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      resolveSecond(buildEventList([buildAgentEvent()]));
+    });
+    await waitFor(() => expect(screen.getByText('The agent sandbox started.')).toBeInTheDocument());
+
+    const staleEvent: CoreV1Event = {
+      message: 'A stale update.',
+      lastTimestamp: eventTime as unknown as Date,
+      involvedObject: { kind: 'DevWorkspace', name: agentName },
+      metadata: { uid: 'event-uid-stale', resourceVersion: '4' },
+    };
+    await act(async () => {
+      resolveFirst(buildEventList([staleEvent]));
+    });
+
+    expect(screen.getByText('The agent sandbox started.')).toBeInTheDocument();
+    expect(screen.queryByText('A stale update.')).toBeNull();
   });
 
   function buildAgentEvent(): CoreV1Event {
