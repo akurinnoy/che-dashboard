@@ -71,20 +71,69 @@ function assertOriginAllowed(request: FastifyRequest): void {
     );
   }
 
-  let originHost: string | undefined;
-  try {
-    originHost = new URL(origin).host;
-  } catch {
-    originHost = undefined;
-  }
-
-  if (originHost === host || readAllowedOrigins().includes(origin)) {
+  const originHost = parseUrlHost(origin);
+  // Both sides are normalized — lowercase hosts, default ports stripped —
+  // so a `Host: che.example:443` header or a mixed-case origin is not
+  // falsely rejected. The comparison stays exact otherwise: a different
+  // port or host never matches.
+  if (
+    (originHost !== undefined && originHost === normalizeHostHeader(host)) ||
+    isAllowlisted(origin)
+  ) {
     return;
   }
   throw new AgentSandboxExecDeniedError(
     EXEC_DENIAL.ORIGIN_REJECTED,
     'The origin of the exec connection is not allowed to upgrade.',
   );
+}
+
+/**
+ * The normalized host of a URL: lowercased, with the scheme's default
+ * port stripped by the URL parser. Anything that does not parse as an
+ * absolute URL yields undefined, so it never matches.
+ */
+function parseUrlHost(value: string): string | undefined {
+  try {
+    return new URL(value).host.toLowerCase();
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The normalized `Host` header value. The header carries no scheme, so
+ * its default port cannot be inferred: both explicit `:80` and `:443`
+ * suffixes are stripped, matching either scheme's default, and the host
+ * is lowercased like the URL parser lowercases the origin's host.
+ */
+function normalizeHostHeader(host: string): string {
+  return host.toLowerCase().replace(/:(80|443)$/, '');
+}
+
+/**
+ * Whether the origin matches an entry of the allowlist. Entries are
+ * compared by their normalized origin — scheme, lowercased host,
+ * default port stripped — so trailing slashes, mixed case, or an
+ * explicit default port on either side do not cause false rejections.
+ * An entry that is not an absolute URL (a bare hostname, a typo without
+ * a scheme) never matches, so a misconfigured entry fails closed.
+ */
+function isAllowlisted(origin: string): boolean {
+  const originValue = parseUrlOrigin(origin);
+  if (originValue === undefined) {
+    return false;
+  }
+  return readAllowedOrigins().some(entry => parseUrlOrigin(entry) === originValue);
+}
+
+/** The normalized origin (scheme + host + port) of a URL, or undefined. */
+function parseUrlOrigin(value: string): string | undefined {
+  try {
+    return new URL(value).origin.toLowerCase();
+  } catch {
+    return undefined;
+  }
 }
 
 /** Refuses the upgrade unless the client offers the exec subprotocol. */
