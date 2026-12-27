@@ -16,6 +16,7 @@ import { ROUTE } from '@/Routes';
 import {
   buildAgentSpaceCreateLocation,
   buildAgentSpaceDetailsLocation,
+  buildAgentSpaceListLocation,
   buildWorkspaceDetailsLocation,
   toHref,
 } from '@/services/helpers/location';
@@ -44,6 +45,10 @@ describe('location', () => {
 });
 
 describe('agent space locations', () => {
+  test('buildAgentSpaceListLocation', () => {
+    expect(buildAgentSpaceListLocation()).toEqual('/agents');
+  });
+
   test('buildAgentSpaceCreateLocation', () => {
     expect(buildAgentSpaceCreateLocation()).toEqual('/agents/create');
     expect(buildAgentSpaceCreateLocation()).toEqual(ROUTE.AGENT_SPACE_CREATE);

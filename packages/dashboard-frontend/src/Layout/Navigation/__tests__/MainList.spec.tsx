@@ -71,17 +71,23 @@ describe('Navigation Main List', () => {
 
     expect(screen.getByRole('link', { name: 'Create Workspace' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Workspaces \(/ })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Agents' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Create Agent' })).not.toBeInTheDocument();
   });
 
-  it('should render only the agent item in agent space perspective when the feature flag is on', () => {
+  it('should render the agent items in agent space perspective when the feature flag is on', () => {
     const store = new MockStoreBuilder().withClusterConfig({ agentSandboxEnabled: true }).build();
     render(buildElement(store, 'agentSpace'));
 
-    const agentLink = screen.getByRole('link', { name: 'Create Agent' });
-    expect(agentLink).toBeInTheDocument();
-    expect(agentLink).toHaveAttribute('href', '/agents/create');
-    expect(screen.getAllByRole('link').length).toEqual(1);
+    const agentsLink = screen.getByRole('link', { name: 'Agents' });
+    expect(agentsLink).toBeInTheDocument();
+    expect(agentsLink).toHaveAttribute('href', '/agents');
+
+    const createAgentLink = screen.getByRole('link', { name: 'Create Agent' });
+    expect(createAgentLink).toBeInTheDocument();
+    expect(createAgentLink).toHaveAttribute('href', '/agents/create');
+
+    expect(screen.getAllByRole('link').length).toEqual(2);
     expect(screen.queryByRole('link', { name: 'Create Workspace' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Workspaces \(/ })).not.toBeInTheDocument();
   });
@@ -92,6 +98,7 @@ describe('Navigation Main List', () => {
 
     expect(screen.getByRole('link', { name: 'Create Workspace' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Workspaces \(/ })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Agents' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Create Agent' })).not.toBeInTheDocument();
   });
 });

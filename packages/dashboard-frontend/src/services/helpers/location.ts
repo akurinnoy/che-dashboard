@@ -65,6 +65,10 @@ export function buildGettingStartedLocation(): Location {
   return _buildLocationObject(ROUTE.GET_STARTED);
 }
 
+export function buildAgentSpaceListLocation(): string {
+  return ROUTE.AGENT_SPACE_LIST;
+}
+
 export function buildAgentSpaceCreateLocation(): string {
   return ROUTE.AGENT_SPACE_CREATE;
 }
