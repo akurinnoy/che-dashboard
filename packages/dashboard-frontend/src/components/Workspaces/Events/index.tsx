@@ -29,10 +29,10 @@ import React from 'react';
 import Pluralize from 'react-pluralize';
 import { connect, ConnectedProps } from 'react-redux';
 
-import compareEventTime from '@/components/WorkspaceEvents/compareEventTime';
-import styles from '@/components/WorkspaceEvents/index.module.css';
-import { WorkspaceEventsItem } from '@/components/WorkspaceEvents/Item';
 import { enqueueAnnouncement } from '@/components/WorkspaceProgress/StepTitle/announceQueue';
+import compareEventTime from '@/components/Workspaces/Events/compareEventTime';
+import styles from '@/components/Workspaces/Events/index.module.css';
+import { WorkspaceEventsItem } from '@/components/Workspaces/Events/Item';
 import { DevWorkspaceStatus } from '@/services/helpers/types';
 import { Workspace } from '@/services/workspace-adapter';
 import { RootState } from '@/store';

@@ -35,7 +35,7 @@ jest.mock('@/pages/Workspaces/Details/Header/Actions', () => ({
   WorkspaceDetailsHeaderActions: () => <div>Header Actions</div>,
 }));
 jest.mock('@/components/WorkspaceLogs');
-jest.mock('@/components/WorkspaceEvents');
+jest.mock('@/components/Workspaces/Events');
 jest.mock('@/pages/Workspaces/Details/StorageTab', () => ({
   __esModule: true,
   default: (props: { isActive: boolean }) => (

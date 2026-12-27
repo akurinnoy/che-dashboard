@@ -28,7 +28,7 @@ import { LoaderPage, Props } from '..';
 
 jest.mock('@/components/WorkspaceProgress');
 jest.mock('@/components/WorkspaceLogs');
-jest.mock('@/components/WorkspaceEvents');
+jest.mock('@/components/Workspaces/Events');
 
 const { renderComponent } = getComponentRenderer(getComponent);
 

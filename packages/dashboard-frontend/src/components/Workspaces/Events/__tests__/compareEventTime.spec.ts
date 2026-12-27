@@ -12,7 +12,7 @@
 
 import { CoreV1Event } from '@kubernetes/client-node';
 
-import sortEvents from '@/components/WorkspaceEvents/compareEventTime';
+import sortEvents from '@/components/Workspaces/Events/compareEventTime';
 
 describe('sortEvents', () => {
   let event1: CoreV1Event;

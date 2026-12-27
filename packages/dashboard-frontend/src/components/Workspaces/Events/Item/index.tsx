@@ -24,7 +24,7 @@ import { format } from 'date-fns';
 import React from 'react';
 
 import { ResourceIcon } from '@/components/ResourceIcon';
-import styles from '@/components/WorkspaceEvents/Item/index.module.css';
+import styles from '@/components/Workspaces/Events/Item/index.module.css';
 
 export type Props = {
   event: CoreV1Event;

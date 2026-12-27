@@ -24,8 +24,8 @@ import {
 import { FileIcon } from '@patternfly/react-icons';
 import React from 'react';
 
-import compareEventTime from '@/components/WorkspaceEvents/compareEventTime';
-import { WorkspaceEventsItem } from '@/components/WorkspaceEvents/Item';
+import compareEventTime from '@/components/Workspaces/Events/compareEventTime';
+import { WorkspaceEventsItem } from '@/components/Workspaces/Events/Item';
 import { fetchEvents } from '@/services/backend-client/eventsApi';
 
 export type Props = {

@@ -17,8 +17,8 @@ import { Location, NavigateFunction } from 'react-router-dom';
 
 import Head from '@/components/Head';
 import ProgressIndicator from '@/components/Progress';
-import WorkspaceEvents from '@/components/WorkspaceEvents';
 import WorkspaceLogs from '@/components/WorkspaceLogs';
+import WorkspaceEvents from '@/components/Workspaces/Events';
 import { lazyInject } from '@/inversify.config';
 import AdvancedTab from '@/pages/Workspaces/Details/AdvancedTab';
 import BackupTab from '@/pages/Workspaces/Details/BackupTab';
