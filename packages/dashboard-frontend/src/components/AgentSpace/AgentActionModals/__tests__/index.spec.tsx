@@ -68,6 +68,15 @@ describe('AgentActionModals', () => {
     expect(screen.getByRole('button', { name: 'Confirm' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled();
   });
+
+  test('calls only the cancel callback when Escape closes the dialog', () => {
+    renderComponent('stop', buildDevWorkspace(), false);
+
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+
+    expect(mockOnCancel).toHaveBeenCalledTimes(1);
+    expect(mockOnConfirm).not.toHaveBeenCalled();
+  });
 });
 
 function getComponent(

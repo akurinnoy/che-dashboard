@@ -337,6 +337,72 @@ describe('AgentSpaceList', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('should show the failure in the alert and keep the agent running when the stop confirmation fails', async () => {
+    jest.mocked(listAgentSandboxes).mockResolvedValue([buildListEntry()]);
+    jest
+      .mocked(stopAgentSandbox)
+      .mockRejectedValue(
+        new Error("Failed to stop the agent sandbox 'agent-sandbox-abcd1234'. boom"),
+      );
+
+    renderComponent(true);
+
+    await waitFor(() => expect(screen.getByRole('grid')).toBeInTheDocument());
+    expect(screen.getByText('Running')).toBeInTheDocument();
+
+    const kebab = () => buildKebabToggle('agent-sandbox-abcd1234');
+    fireEvent.click(kebab());
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Stop' }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Stop agent?' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm' }));
+
+    await waitFor(() =>
+      expect(stopAgentSandbox).toHaveBeenCalledWith(namespace, 'agent-sandbox-abcd1234'),
+    );
+    await waitFor(() => expect(screen.getByTestId('agents-list-error')).toBeInTheDocument());
+    expect(screen.getByTestId('agents-list-error')).toHaveTextContent(
+      "Failed to stop the agent sandbox 'agent-sandbox-abcd1234'. boom",
+    );
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByText('Running')).toBeInTheDocument();
+    expect(screen.queryByText('Stopped')).toBeNull();
+    expect(listAgentSandboxes).toHaveBeenCalledTimes(1);
+  });
+
+  it('should show the failure in the alert and keep the agent stopped when the start confirmation fails', async () => {
+    jest.mocked(listAgentSandboxes).mockResolvedValue([buildStoppedListEntry()]);
+    jest
+      .mocked(startAgentSandbox)
+      .mockRejectedValue(
+        new Error("Failed to start the agent sandbox 'agent-sandbox-abcd1234'. boom"),
+      );
+
+    renderComponent(true);
+
+    await waitFor(() => expect(screen.getByRole('grid')).toBeInTheDocument());
+    expect(screen.getByText('Stopped')).toBeInTheDocument();
+
+    const kebab = () => buildKebabToggle('agent-sandbox-abcd1234');
+    fireEvent.click(kebab());
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Start' }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Start agent?' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm' }));
+
+    await waitFor(() =>
+      expect(startAgentSandbox).toHaveBeenCalledWith(namespace, 'agent-sandbox-abcd1234'),
+    );
+    await waitFor(() => expect(screen.getByTestId('agents-list-error')).toBeInTheDocument());
+    expect(screen.getByTestId('agents-list-error')).toHaveTextContent(
+      "Failed to start the agent sandbox 'agent-sandbox-abcd1234'. boom",
+    );
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByText('Stopped')).toBeInTheDocument();
+    expect(screen.queryByText('Running')).toBeNull();
+    expect(listAgentSandboxes).toHaveBeenCalledTimes(1);
+  });
+
   it('should show the failure in the alert when starting a stopped agent from the name link fails', async () => {
     jest.mocked(listAgentSandboxes).mockResolvedValue([buildStoppedListEntry()]);
     jest
@@ -376,6 +442,54 @@ describe('AgentSpaceList', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(stopAgentSandbox).not.toHaveBeenCalled();
     expect(screen.getByText('Running')).toBeInTheDocument();
+  });
+
+  it('should close the confirmation modal without calling the api when Escape is pressed', async () => {
+    jest.mocked(listAgentSandboxes).mockResolvedValue([buildListEntry()]);
+
+    renderComponent(true);
+
+    await waitFor(() => expect(screen.getByRole('grid')).toBeInTheDocument());
+
+    fireEvent.click(buildKebabToggle('agent-sandbox-abcd1234'));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Stop' }));
+
+    expect(screen.getByRole('dialog', { name: 'Stop agent?' })).toBeInTheDocument();
+
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(stopAgentSandbox).not.toHaveBeenCalled();
+    expect(screen.getByText('Running')).toBeInTheDocument();
+  });
+
+  it('should reset the pending confirmation state when Escape cancels a confirm in flight', async () => {
+    jest.mocked(listAgentSandboxes).mockResolvedValue([buildListEntry()]);
+    jest
+      .mocked(stopAgentSandbox)
+      .mockReturnValue(new Promise<devfileApi.DevWorkspace>(() => undefined));
+
+    renderComponent(true);
+
+    await waitFor(() => expect(screen.getByRole('grid')).toBeInTheDocument());
+
+    const kebab = () => buildKebabToggle('agent-sandbox-abcd1234');
+    fireEvent.click(kebab());
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Stop' }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Stop agent?' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm' }));
+    expect(within(dialog).getByRole('button', { name: 'Confirm' })).toBeDisabled();
+
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    fireEvent.click(kebab());
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Stop' }));
+
+    const reopenedDialog = screen.getByRole('dialog', { name: 'Stop agent?' });
+    expect(within(reopenedDialog).getByRole('button', { name: 'Confirm' })).toBeEnabled();
   });
 
   it('should open the delete confirmation from the kebab Delete action', async () => {
