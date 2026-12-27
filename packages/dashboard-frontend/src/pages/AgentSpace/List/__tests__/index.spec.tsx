@@ -11,7 +11,7 @@
  */
 
 import { AgentSandboxStatus } from '@eclipse-che/common';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import React from 'react';
 import { Provider } from 'react-redux';
 import { NavigateFunction } from 'react-router-dom';
@@ -22,6 +22,8 @@ import { subscribeAgentSandboxesWatch } from '@/services/agentSpace/agentSandbox
 import {
   AgentSandboxListEntry,
   listAgentSandboxes,
+  startAgentSandbox,
+  stopAgentSandbox,
 } from '@/services/backend-client/agentSandboxApi';
 import devfileApi from '@/services/devfileApi';
 import { che } from '@/services/models';
@@ -29,6 +31,8 @@ import { MockStoreBuilder } from '@/store/__mocks__/mockStore';
 
 jest.mock('@/services/backend-client/agentSandboxApi', () => ({
   listAgentSandboxes: jest.fn(),
+  startAgentSandbox: jest.fn(),
+  stopAgentSandbox: jest.fn(),
 }));
 
 const unsubscribeMock = jest.fn();
@@ -52,6 +56,8 @@ describe('AgentSpaceList', () => {
     unsubscribeMock.mockClear();
     jest.mocked(listAgentSandboxes).mockReset();
     jest.mocked(listAgentSandboxes).mockResolvedValue([]);
+    jest.mocked(startAgentSandbox).mockReset();
+    jest.mocked(stopAgentSandbox).mockReset();
   });
 
   it('should navigate home and neither watch nor fetch when the feature flag is off', () => {
@@ -233,8 +239,164 @@ describe('AgentSpaceList', () => {
     expect(screen.queryByTestId('agents-list-error')).toBeNull();
   });
 
+  it('should start a stopped agent from the name link and navigate to its details', async () => {
+    jest.mocked(listAgentSandboxes).mockResolvedValue([buildStoppedListEntry()]);
+    let resolveStart!: (devworkspace: devfileApi.DevWorkspace) => void;
+    jest
+      .mocked(startAgentSandbox)
+      .mockReturnValue(new Promise<devfileApi.DevWorkspace>(resolve => (resolveStart = resolve)));
+
+    renderComponent(true);
+
+    await waitFor(() => expect(screen.getByRole('grid')).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole('button', { name: 'agent-sandbox-abcd1234' }));
+
+    expect(startAgentSandbox).toHaveBeenCalledWith(namespace, 'agent-sandbox-abcd1234');
+    expect(screen.getByTestId('agent-opening')).toBeInTheDocument();
+    expect(screen.getByTestId('agent-opening')).toHaveTextContent(/starting/i);
+    expect(navigateMock).not.toHaveBeenCalled();
+
+    await act(async () => {
+      resolveStart(buildDevWorkspace());
+    });
+
+    await waitFor(() =>
+      expect(navigateMock).toHaveBeenCalledWith(`/agents/${namespace}/agent-sandbox-abcd1234`),
+    );
+    expect(screen.queryByTestId('agent-opening')).toBeNull();
+  });
+
+  it('should navigate to the details of a running agent immediately without starting it', async () => {
+    jest.mocked(listAgentSandboxes).mockResolvedValue([buildListEntry()]);
+
+    renderComponent(true);
+
+    await waitFor(() => expect(screen.getByRole('grid')).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole('button', { name: 'agent-sandbox-abcd1234' }));
+
+    expect(navigateMock).toHaveBeenCalledWith(`/agents/${namespace}/agent-sandbox-abcd1234`);
+    expect(startAgentSandbox).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('agent-opening')).toBeNull();
+  });
+
+  it('should stop the agent after confirmation and update its status badge without re-fetching', async () => {
+    jest.mocked(listAgentSandboxes).mockResolvedValue([buildListEntry()]);
+    jest.mocked(stopAgentSandbox).mockResolvedValue(buildStoppedDevWorkspace());
+
+    renderComponent(true);
+
+    await waitFor(() => expect(screen.getByRole('grid')).toBeInTheDocument());
+    expect(screen.getByText('Running')).toBeInTheDocument();
+
+    const kebab = () => buildKebabToggle('agent-sandbox-abcd1234');
+    fireEvent.click(kebab());
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Stop' }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Stop agent?' });
+    expect(within(dialog).getByText(/agent-sandbox-abcd1234/)).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm' }));
+
+    await waitFor(() =>
+      expect(stopAgentSandbox).toHaveBeenCalledWith(namespace, 'agent-sandbox-abcd1234'),
+    );
+    await waitFor(() => expect(screen.getByText('Stopped')).toBeInTheDocument());
+    expect(screen.queryByText('Running')).toBeNull();
+    expect(listAgentSandboxes).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('should start a stopped agent after confirmation and update its status badge without re-fetching', async () => {
+    jest.mocked(listAgentSandboxes).mockResolvedValue([buildStoppedListEntry()]);
+    jest.mocked(startAgentSandbox).mockResolvedValue(buildDevWorkspace());
+
+    renderComponent(true);
+
+    await waitFor(() => expect(screen.getByRole('grid')).toBeInTheDocument());
+    expect(screen.getByText('Stopped')).toBeInTheDocument();
+
+    const kebab = () => buildKebabToggle('agent-sandbox-abcd1234');
+    fireEvent.click(kebab());
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Start' }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Start agent?' });
+    expect(within(dialog).getByText(/agent-sandbox-abcd1234/)).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm' }));
+
+    await waitFor(() =>
+      expect(startAgentSandbox).toHaveBeenCalledWith(namespace, 'agent-sandbox-abcd1234'),
+    );
+    await waitFor(() => expect(screen.getByText('Running')).toBeInTheDocument());
+    expect(listAgentSandboxes).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('should show the failure in the alert when starting a stopped agent from the name link fails', async () => {
+    jest.mocked(listAgentSandboxes).mockResolvedValue([buildStoppedListEntry()]);
+    jest
+      .mocked(startAgentSandbox)
+      .mockRejectedValue(
+        new Error("Failed to start the agent sandbox 'agent-sandbox-abcd1234'. Cluster refused."),
+      );
+
+    renderComponent(true);
+
+    await waitFor(() => expect(screen.getByRole('grid')).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole('button', { name: 'agent-sandbox-abcd1234' }));
+
+    await waitFor(() => expect(screen.getByTestId('agents-list-error')).toBeInTheDocument());
+    expect(screen.getByTestId('agents-list-error')).toHaveTextContent(
+      "Failed to start the agent sandbox 'agent-sandbox-abcd1234'. Cluster refused.",
+    );
+    expect(screen.queryByTestId('agent-opening')).toBeNull();
+    expect(navigateMock).not.toHaveBeenCalled();
+    expect(screen.getByText('Stopped')).toBeInTheDocument();
+  });
+
+  it('should close the confirmation modal without calling the api on cancel', async () => {
+    jest.mocked(listAgentSandboxes).mockResolvedValue([buildListEntry()]);
+
+    renderComponent(true);
+
+    await waitFor(() => expect(screen.getByRole('grid')).toBeInTheDocument());
+
+    fireEvent.click(buildKebabToggle('agent-sandbox-abcd1234'));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Stop' }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Stop agent?' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(stopAgentSandbox).not.toHaveBeenCalled();
+    expect(screen.getByText('Running')).toBeInTheDocument();
+  });
+
+  function buildKebabToggle(agentName: string): HTMLButtonElement {
+    const row = screen.getByRole('row', { name: new RegExp(agentName) });
+    return within(row).getByRole('button', { name: `Actions for ${agentName}` });
+  }
+
   function buildListEntry(): AgentSandboxListEntry {
     return { devWorkspace: buildDevWorkspace(), status: { status: AgentSandboxStatus.RUNNING } };
+  }
+
+  function buildStoppedListEntry(): AgentSandboxListEntry {
+    return {
+      devWorkspace: buildStoppedDevWorkspace(),
+      status: { status: AgentSandboxStatus.STOPPED },
+    };
+  }
+
+  function buildStoppedDevWorkspace(): devfileApi.DevWorkspace {
+    return {
+      ...buildDevWorkspace(),
+      spec: { started: false, template: { components: [] } },
+      status: { phase: 'Stopped', devworkspaceId: 'test-devworkspace-id' },
+    } as devfileApi.DevWorkspace;
   }
 
   function buildDevWorkspace(): devfileApi.DevWorkspace {
