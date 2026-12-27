@@ -749,6 +749,28 @@ describe('Agent sandbox exec route handler', () => {
     expect(harness.deps.registry.countForUser(CALLER_ID)).toBe(1);
   });
 
+  test('logs the disconnect when the process exits normally', async () => {
+    const harness = buildHarness();
+    setupHappyPath(harness.getDevWorkspace, harness.getPod);
+    const socket = buildSocket();
+
+    harness.handler(socket as unknown as WebSocket, buildRequest());
+    await flushPromises();
+
+    socket.emit('message', JSON.stringify({ op: 'close' }));
+
+    expect(logger.info).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: CALLER_ID,
+        namespace: NAMESPACE,
+        sandboxName: SANDBOX_NAME,
+        podName: POD_NAME,
+        containerName: 'main',
+      }),
+      expect.stringContaining('closed'),
+    );
+  });
+
   test('logs connect, disconnect and denial with the audit fields and no terminal payload', async () => {
     const harness = buildHarness();
     setupHappyPath(harness.getDevWorkspace, harness.getPod);

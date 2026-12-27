@@ -373,6 +373,9 @@ export function createAgentSandboxExecHandler(
         if (finished) {
           return;
         }
+        // A normal exit is a disconnect too: log it before finish() flips
+        // the flags the disconnect log depends on.
+        logDisconnect();
         send({ op: 'exit', exitCode });
         finish();
         if (ws.readyState === WebSocket.OPEN) {
