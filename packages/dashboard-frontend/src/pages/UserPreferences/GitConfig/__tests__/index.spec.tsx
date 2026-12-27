@@ -18,7 +18,7 @@ import { Store } from 'redux';
 
 import { container } from '@/inversify.config';
 import GitConfig from '@/pages/UserPreferences/GitConfig';
-import { mockShowAlert } from '@/pages/WorkspaceDetails/__mocks__';
+import { mockShowAlert } from '@/pages/Workspaces/Details/__mocks__';
 import getComponentRenderer, { screen, waitFor } from '@/services/__mocks__/getComponentRenderer';
 import { AppAlerts } from '@/services/alerts/appAlerts';
 import { AlertItem } from '@/services/helpers/types';

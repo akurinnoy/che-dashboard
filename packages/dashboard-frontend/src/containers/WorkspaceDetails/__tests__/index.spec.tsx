@@ -40,7 +40,7 @@ jest.spyOn(workspacesActionCreators, 'updateWorkspace').mockImplementation(
       mockUpdateWorkspace(...args),
 );
 
-jest.mock('@/pages/WorkspaceDetails');
+jest.mock('@/pages/Workspaces/Details');
 
 jest.mock('react-router-dom', () => ({
   ...jest.requireActual('react-router-dom'),

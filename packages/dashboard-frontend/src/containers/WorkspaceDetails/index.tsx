@@ -15,7 +15,7 @@ import React, { useEffect } from 'react';
 import { connect, ConnectedProps } from 'react-redux';
 import { Location, NavigateFunction, useLocation, useNavigate, useParams } from 'react-router-dom';
 
-import { WorkspaceDetails } from '@/pages/WorkspaceDetails';
+import { WorkspaceDetails } from '@/pages/Workspaces/Details';
 import { WorkspaceRouteParams } from '@/Routes';
 import { buildWorkspacesLocation, toHref } from '@/services/helpers/location';
 import { Workspace } from '@/services/workspace-adapter';
