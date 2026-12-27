@@ -12,6 +12,7 @@
 
 import { EXEC_DENIAL, ExecDenialCode } from '@/services/agentSandbox/exec/execProtocol';
 import { AgentSandboxExecTarget } from '@/services/agentSandbox/exec/execTargetResolver';
+import { logger } from '@/utils/logger';
 
 /**
  * How often a supervised exec session is checked: a keep-alive frame is
@@ -29,6 +30,15 @@ const ENV_KEEP_ALIVE_INTERVAL = 'AGENT_SANDBOX_EXEC_KEEP_ALIVE_INTERVAL_MS';
 const ENV_KEEP_ALIVE_INTERVAL_MS = parsePositiveInteger(process.env[ENV_KEEP_ALIVE_INTERVAL]);
 
 /**
+ * Narrows a number to a positive integer. Anything else — a missing value,
+ * zero, a negative number, or a fraction — yields undefined so the caller
+ * falls back to the default.
+ */
+function toPositiveInteger(value: number | undefined): number | undefined {
+  return value !== undefined && Number.isInteger(value) && value > 0 ? value : undefined;
+}
+
+/**
  * Parses a positive integer. Anything else — a missing value, zero, a
  * negative number, a fraction, or prose — yields undefined so the caller
  * falls back to the default.
@@ -37,8 +47,7 @@ function parsePositiveInteger(value: string | undefined): number | undefined {
   if (!value) {
     return undefined;
   }
-  const parsed = Number(value);
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
+  return toPositiveInteger(Number(value));
 }
 
 /**
@@ -64,7 +73,12 @@ export interface ExecSupervisionDeps {
    * target that can no longer be proven safe.
    */
   reResolveTarget(): Promise<AgentSandboxExecTarget>;
-  /** Overrides the keep-alive interval; defaults to the environment or 30 s. */
+  /**
+   * Overrides the keep-alive interval. Only a positive integer is honored;
+   * anything else — zero, a negative number, a fraction — falls back to the
+   * environment or the 30 s default, so a malformed value cannot cause a
+   * keep-alive storm.
+   */
   keepAliveIntervalMs?: number;
 }
 
@@ -77,6 +91,12 @@ export interface ExecSupervisionDeps {
  * is writable and the session must never outlive the target it was opened
  * against. An unchanged target keeps the session open.
  *
+ * Supervision fails closed: any unexpected error — a session handle that
+ * throws on `sendKeepAlive` or `close`, or a failure inside the re-resolve
+ * chain — is logged and closes the session with `sandbox-target-changed`
+ * rather than crashing the process or leaving a session unsupervised. A
+ * session whose health cannot be proven is not kept open.
+ *
  * The re-resolutions are chained onto a single promise, so a slow
  * re-resolution queues the next check instead of stacking concurrent
  * cluster reads. Returns a function that stops the supervision; calling it
@@ -88,7 +108,9 @@ export function startExecSupervision(
   deps: ExecSupervisionDeps,
 ): () => void {
   const intervalMs =
-    deps.keepAliveIntervalMs ?? ENV_KEEP_ALIVE_INTERVAL_MS ?? DEFAULT_KEEP_ALIVE_INTERVAL_MS;
+    toPositiveInteger(deps.keepAliveIntervalMs) ??
+    ENV_KEEP_ALIVE_INTERVAL_MS ??
+    DEFAULT_KEEP_ALIVE_INTERVAL_MS;
 
   let closed = false;
   let reResolveChain: Promise<void> = Promise.resolve();
@@ -99,7 +121,11 @@ export function startExecSupervision(
     }
     closed = true;
     clearInterval(timer);
-    session.close(denialCode);
+    try {
+      session.close(denialCode);
+    } catch (error) {
+      logger.error(error, 'Agent sandbox exec supervision: closing the session failed.');
+    }
   };
 
   const reResolveAndCheck = async (): Promise<void> => {
@@ -121,16 +147,33 @@ export function startExecSupervision(
     }
   };
 
+  // The terminal handler of the re-resolve chain. It turns any rejection
+  // that escaped reResolveAndCheck into a fail-closed close, and it keeps
+  // the chain fulfilled so the next tick keeps supervising instead of
+  // chaining onto a rejected promise forever.
+  const failClosedOnChainError = (error: unknown): void => {
+    logger.error(
+      error,
+      'Agent sandbox exec supervision: the keep-alive check failed; closing the session.',
+    );
+    close(EXEC_DENIAL.SANDBOX_TARGET_CHANGED);
+  };
+
   const tick = (): void => {
     if (closed) {
       return;
     }
-    session.sendKeepAlive();
-    if (!deps.validateToken()) {
-      close(EXEC_DENIAL.TOKEN_EXPIRED);
-      return;
+    try {
+      session.sendKeepAlive();
+      if (!deps.validateToken()) {
+        close(EXEC_DENIAL.TOKEN_EXPIRED);
+        return;
+      }
+      reResolveChain = reResolveChain.then(reResolveAndCheck).catch(failClosedOnChainError);
+    } catch (error) {
+      logger.error(error, 'Agent sandbox exec supervision: the keep-alive tick failed.');
+      close(EXEC_DENIAL.SANDBOX_TARGET_CHANGED);
     }
-    reResolveChain = reResolveChain.then(reResolveAndCheck);
   };
 
   const timer: NodeJS.Timeout = setInterval(tick, intervalMs);

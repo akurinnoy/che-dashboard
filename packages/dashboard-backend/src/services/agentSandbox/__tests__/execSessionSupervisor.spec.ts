@@ -10,7 +10,7 @@
  *   Red Hat, Inc. - initial API and implementation
  */
 
-import { EXEC_DENIAL } from '@/services/agentSandbox/exec/execProtocol';
+import { EXEC_DENIAL, ExecDenialCode } from '@/services/agentSandbox/exec/execProtocol';
 import {
   DEFAULT_KEEP_ALIVE_INTERVAL_MS,
   ExecSupervisionDeps,
@@ -26,8 +26,6 @@ const TARGET: AgentSandboxExecTarget = {
   containerName: 'main',
   devWorkspaceUid: 'uid-1',
 };
-
-type ExecDenialCode = (typeof EXEC_DENIAL)[keyof typeof EXEC_DENIAL];
 
 function buildSession(): SupervisedExecSession {
   return {
@@ -194,6 +192,161 @@ describe('ExecSessionSupervisor', () => {
     expect(reResolveTarget).toHaveBeenCalledTimes(3);
     expect(session.close).not.toHaveBeenCalled();
   });
+
+  test('a throwing session.close during a tick is contained and stops supervision fail-closed', async () => {
+    const session = buildSession();
+    session.close = jest.fn<void, [ExecDenialCode]>(() => {
+      throw new Error('socket already gone');
+    });
+    startExecSupervision(session, buildDeps({ validateToken: (): boolean => false }));
+
+    await jest.advanceTimersByTimeAsync(DEFAULT_KEEP_ALIVE_INTERVAL_MS);
+    expect(session.close).toHaveBeenCalledTimes(1);
+    expect(session.sendKeepAlive).toHaveBeenCalledTimes(1);
+
+    await jest.advanceTimersByTimeAsync(5 * DEFAULT_KEEP_ALIVE_INTERVAL_MS);
+    expect(session.sendKeepAlive).toHaveBeenCalledTimes(1);
+    expect(session.close).toHaveBeenCalledTimes(1);
+  });
+
+  test('a throwing sendKeepAlive is contained and closes the session fail-closed', async () => {
+    const session = buildSession();
+    session.sendKeepAlive = jest.fn<void, []>(() => {
+      throw new Error('stream is broken');
+    });
+    startExecSupervision(session, buildDeps());
+
+    await jest.advanceTimersByTimeAsync(DEFAULT_KEEP_ALIVE_INTERVAL_MS);
+    expect(session.close).toHaveBeenCalledTimes(1);
+    expect(session.close).toHaveBeenCalledWith(EXEC_DENIAL.SANDBOX_TARGET_CHANGED);
+
+    await jest.advanceTimersByTimeAsync(5 * DEFAULT_KEEP_ALIVE_INTERVAL_MS);
+    expect(session.sendKeepAlive).toHaveBeenCalledTimes(1);
+    expect(session.close).toHaveBeenCalledTimes(1);
+  });
+
+  test('a throwing session.close during a failed re-resolve leaves no unhandled rejection and stops supervision', async () => {
+    const session = buildSession();
+    session.close = jest.fn<void, [ExecDenialCode]>(() => {
+      throw new Error('close failed');
+    });
+    startExecSupervision(
+      session,
+      buildDeps({
+        reResolveTarget: (): Promise<AgentSandboxExecTarget> =>
+          Promise.reject(new Error('annotation disappeared')),
+      }),
+    );
+
+    const unhandled: unknown[] = [];
+    const onUnhandledRejection = (reason: unknown): void => {
+      unhandled.push(reason);
+    };
+    process.on('unhandledRejection', onUnhandledRejection);
+    try {
+      await jest.advanceTimersByTimeAsync(DEFAULT_KEEP_ALIVE_INTERVAL_MS);
+      await flushPromises();
+      await flushPromises();
+      expect(unhandled).toEqual([]);
+      expect(session.close).toHaveBeenCalledTimes(1);
+      expect(session.sendKeepAlive).toHaveBeenCalledTimes(1);
+
+      await jest.advanceTimersByTimeAsync(5 * DEFAULT_KEEP_ALIVE_INTERVAL_MS);
+      expect(session.sendKeepAlive).toHaveBeenCalledTimes(1);
+      expect(session.close).toHaveBeenCalledTimes(1);
+    } finally {
+      process.off('unhandledRejection', onUnhandledRejection);
+    }
+  });
+
+  test('a non-positive keepAliveIntervalMs falls back to the default interval', async () => {
+    const zeroSession = buildSession();
+    startExecSupervision(zeroSession, buildDeps({ keepAliveIntervalMs: 0 }));
+
+    await jest.advanceTimersByTimeAsync(DEFAULT_KEEP_ALIVE_INTERVAL_MS - 1);
+    expect(zeroSession.sendKeepAlive).not.toHaveBeenCalled();
+
+    await jest.advanceTimersByTimeAsync(1);
+    expect(zeroSession.sendKeepAlive).toHaveBeenCalledTimes(1);
+
+    const negativeSession = buildSession();
+    startExecSupervision(negativeSession, buildDeps({ keepAliveIntervalMs: -100 }));
+
+    await jest.advanceTimersByTimeAsync(DEFAULT_KEEP_ALIVE_INTERVAL_MS - 1);
+    expect(negativeSession.sendKeepAlive).not.toHaveBeenCalled();
+
+    await jest.advanceTimersByTimeAsync(1);
+    expect(negativeSession.sendKeepAlive).toHaveBeenCalledTimes(1);
+  });
+
+  test('a fractional keepAliveIntervalMs falls back to the default interval', async () => {
+    const session = buildSession();
+    startExecSupervision(session, buildDeps({ keepAliveIntervalMs: 1.5 }));
+
+    await jest.advanceTimersByTimeAsync(DEFAULT_KEEP_ALIVE_INTERVAL_MS - 1);
+    expect(session.sendKeepAlive).not.toHaveBeenCalled();
+
+    await jest.advanceTimersByTimeAsync(1);
+    expect(session.sendKeepAlive).toHaveBeenCalledTimes(1);
+  });
+
+  test('a re-resolution that lands after the session was stopped is ignored and ticks stay halted', async () => {
+    const session = buildSession();
+    let resolveTarget: ((target: AgentSandboxExecTarget) => void) | undefined;
+    const stop = startExecSupervision(
+      session,
+      buildDeps({
+        reResolveTarget: (): Promise<AgentSandboxExecTarget> =>
+          new Promise(resolve => {
+            resolveTarget = resolve;
+          }),
+      }),
+    );
+
+    await jest.advanceTimersByTimeAsync(DEFAULT_KEEP_ALIVE_INTERVAL_MS);
+    stop();
+
+    resolveTarget?.({ ...TARGET, podName: 'sandbox-pod-2' });
+    await flushPromises();
+    expect(session.close).not.toHaveBeenCalled();
+
+    resolveTarget?.({ ...TARGET });
+    await flushPromises();
+    expect(session.close).not.toHaveBeenCalled();
+
+    await jest.advanceTimersByTimeAsync(5 * DEFAULT_KEEP_ALIVE_INTERVAL_MS);
+    expect(session.sendKeepAlive).toHaveBeenCalledTimes(1);
+    expect(session.close).not.toHaveBeenCalled();
+  });
+
+  test('a re-resolution that lands after the session was closed does not close it a second time', async () => {
+    const session = buildSession();
+    let resolveTarget: ((target: AgentSandboxExecTarget) => void) | undefined;
+    const validateToken = jest.fn<boolean, []>();
+    validateToken.mockReturnValueOnce(true).mockReturnValueOnce(false);
+    startExecSupervision(
+      session,
+      buildDeps({
+        validateToken,
+        reResolveTarget: (): Promise<AgentSandboxExecTarget> =>
+          new Promise(resolve => {
+            resolveTarget = resolve;
+          }),
+      }),
+    );
+
+    await jest.advanceTimersByTimeAsync(2 * DEFAULT_KEEP_ALIVE_INTERVAL_MS);
+    expect(session.close).toHaveBeenCalledTimes(1);
+    expect(session.close).toHaveBeenCalledWith(EXEC_DENIAL.TOKEN_EXPIRED);
+
+    resolveTarget?.({ ...TARGET, podName: 'sandbox-pod-2' });
+    await flushPromises();
+    expect(session.close).toHaveBeenCalledTimes(1);
+
+    await jest.advanceTimersByTimeAsync(5 * DEFAULT_KEEP_ALIVE_INTERVAL_MS);
+    expect(session.close).toHaveBeenCalledTimes(1);
+    expect(session.sendKeepAlive).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe('ExecSessionSupervisor environment override', () => {
@@ -231,6 +384,19 @@ describe('ExecSessionSupervisor environment override', () => {
 
   test('a zero value falls back to the default interval', async () => {
     process.env.AGENT_SANDBOX_EXEC_KEEP_ALIVE_INTERVAL_MS = '0';
+    const { startExecSupervision: startWithEnv } = loadSupervisor();
+    const session = buildSession();
+    startWithEnv(session, buildDeps());
+
+    await jest.advanceTimersByTimeAsync(DEFAULT_KEEP_ALIVE_INTERVAL_MS - 1);
+    expect(session.sendKeepAlive).not.toHaveBeenCalled();
+
+    await jest.advanceTimersByTimeAsync(1);
+    expect(session.sendKeepAlive).toHaveBeenCalledTimes(1);
+  });
+
+  test('a negative value falls back to the default interval', async () => {
+    process.env.AGENT_SANDBOX_EXEC_KEEP_ALIVE_INTERVAL_MS = '-5000';
     const { startExecSupervision: startWithEnv } = loadSupervisor();
     const session = buildSession();
     startWithEnv(session, buildDeps());
