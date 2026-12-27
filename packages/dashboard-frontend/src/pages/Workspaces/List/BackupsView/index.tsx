@@ -17,8 +17,8 @@ import React from 'react';
 import { connect, ConnectedProps } from 'react-redux';
 
 import { lazyInject } from '@/inversify.config';
-import { BackupsTableView } from '@/pages/WorkspacesList/BackupsView/BackupsTableView';
-import { BackupsEmptyState } from '@/pages/WorkspacesList/BackupsView/EmptyState';
+import { BackupsTableView } from '@/pages/Workspaces/List/BackupsView/BackupsTableView';
+import { BackupsEmptyState } from '@/pages/Workspaces/List/BackupsView/EmptyState';
 import { AppAlerts } from '@/services/alerts/appAlerts';
 import {
   buildGettingStartedLocation,

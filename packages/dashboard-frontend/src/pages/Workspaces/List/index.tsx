@@ -29,8 +29,8 @@ import React from 'react';
 import { Location, NavigateFunction } from 'react-router-dom';
 
 import Head from '@/components/Head';
-import BackupsView from '@/pages/WorkspacesList/BackupsView';
-import WorkspacesView from '@/pages/WorkspacesList/WorkspacesView';
+import BackupsView from '@/pages/Workspaces/List/BackupsView';
+import WorkspacesView from '@/pages/Workspaces/List/WorkspacesView';
 import { BrandingData } from '@/services/bootstrap/branding.constant';
 import devfileApi from '@/services/devfileApi';
 import { Workspace } from '@/services/workspace-adapter';

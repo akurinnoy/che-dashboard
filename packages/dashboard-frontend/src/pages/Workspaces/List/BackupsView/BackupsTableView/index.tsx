@@ -17,9 +17,9 @@ import { PageSection, PageSectionVariants } from '@patternfly/react-core';
 import { SortByDirection } from '@patternfly/react-table';
 import React from 'react';
 
-import { BackupsTable } from '@/pages/WorkspacesList/BackupsView/BackupsTable';
-import { buildBackupRows } from '@/pages/WorkspacesList/BackupsView/BackupsTableView/buildRows';
-import BackupsListToolbar from '@/pages/WorkspacesList/BackupsView/Toolbar';
+import { BackupsTable } from '@/pages/Workspaces/List/BackupsView/BackupsTable';
+import { buildBackupRows } from '@/pages/Workspaces/List/BackupsView/BackupsTableView/buildRows';
+import BackupsListToolbar from '@/pages/Workspaces/List/BackupsView/Toolbar';
 import { buildRestoreFromBackupLocation } from '@/services/helpers/location';
 
 const COLUMNS = [

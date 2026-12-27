@@ -16,10 +16,10 @@ import { Table, Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table';
 import React from 'react';
 import { NavigateFunction } from 'react-router-dom';
 
-import NothingFoundEmptyState from '@/pages/WorkspacesList/EmptyState/NothingFound';
-import NoWorkspacesEmptyState from '@/pages/WorkspacesList/EmptyState/NoWorkspaces';
-import { buildRows, getSortParams, RowData, SortDirection } from '@/pages/WorkspacesList/Rows';
-import WorkspacesListToolbar from '@/pages/WorkspacesList/WorkspacesView/Toolbar';
+import NothingFoundEmptyState from '@/pages/Workspaces/List/EmptyState/NothingFound';
+import NoWorkspacesEmptyState from '@/pages/Workspaces/List/EmptyState/NoWorkspaces';
+import { buildRows, getSortParams, RowData, SortDirection } from '@/pages/Workspaces/List/Rows';
+import WorkspacesListToolbar from '@/pages/Workspaces/List/WorkspacesView/Toolbar';
 import { BrandingData } from '@/services/bootstrap/branding.constant';
 import devfileApi from '@/services/devfileApi';
 import { buildGettingStartedLocation } from '@/services/helpers/location';

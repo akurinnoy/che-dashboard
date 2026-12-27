@@ -26,7 +26,7 @@ import {
 import { EllipsisVIcon, RedoIcon, SearchIcon } from '@patternfly/react-icons';
 import React from 'react';
 
-import styles from '@/pages/WorkspacesList/BackupsView/Toolbar/index.module.css';
+import styles from '@/pages/Workspaces/List/BackupsView/Toolbar/index.module.css';
 
 type Props = {
   filterValue: string;

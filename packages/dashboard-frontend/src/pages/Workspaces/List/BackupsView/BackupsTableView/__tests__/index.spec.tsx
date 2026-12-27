@@ -16,7 +16,7 @@ import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { MemoryRouter } from 'react-router-dom';
 
-import { BackupsTableView } from '@/pages/WorkspacesList/BackupsView/BackupsTableView';
+import { BackupsTableView } from '@/pages/Workspaces/List/BackupsView/BackupsTableView';
 
 jest.mock('@/services/helpers/dates', () => ({
   formatDate: jest.fn(() => 'Jan 15, 2:30 pm'),

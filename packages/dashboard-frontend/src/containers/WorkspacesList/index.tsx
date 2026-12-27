@@ -15,7 +15,7 @@ import { connect, ConnectedProps } from 'react-redux';
 import { Location, NavigateFunction, useLocation, useNavigate } from 'react-router-dom';
 
 import Fallback from '@/components/Fallback';
-import WorkspacesList from '@/pages/WorkspacesList';
+import WorkspacesList from '@/pages/Workspaces/List';
 import { RootState } from '@/store';
 import { selectAiProviders, selectAiTools } from '@/store/AiConfig/selectors';
 import { fetchBackupConfig, fetchWorkspaceBackupStatus } from '@/store/Backups/actions';

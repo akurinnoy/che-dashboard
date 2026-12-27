@@ -16,15 +16,15 @@ import React from 'react';
 import { MemoryRouter } from 'react-router-dom';
 
 import { container } from '@/inversify.config';
-import { BackupsView } from '@/pages/WorkspacesList/BackupsView';
+import { BackupsView } from '@/pages/Workspaces/List/BackupsView';
 import { AppAlerts } from '@/services/alerts/appAlerts';
 import { AlertItem } from '@/services/helpers/types';
 
-jest.mock('@/pages/WorkspacesList/BackupsView/BackupsTableView', () => ({
+jest.mock('@/pages/Workspaces/List/BackupsView/BackupsTableView', () => ({
   BackupsTableView: () => <div data-testid="backups-table-view" />,
 }));
 
-jest.mock('@/pages/WorkspacesList/BackupsView/EmptyState', () => ({
+jest.mock('@/pages/Workspaces/List/BackupsView/EmptyState', () => ({
   BackupsEmptyState: (props: { onRestoreClick: () => void }) => (
     <div data-testid="backups-empty-state">
       <button data-testid="restore-from-backup-button" onClick={props.onRestoreClick}>

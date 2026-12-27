@@ -42,7 +42,7 @@ jest.mock('@/store/Workspaces/index', () => {
     } as typeof workspacesActionCreators,
   };
 });
-jest.mock('@/pages/WorkspacesList', () => {
+jest.mock('@/pages/Workspaces/List', () => {
   const FakeWorkspacesList = (props: { workspaces: Workspace[] }): React.ReactElement => {
     const ids = props.workspaces.map(wksp => (
       <span data-testid="workspace" key={wksp.uid}>
