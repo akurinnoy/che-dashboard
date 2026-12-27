@@ -26,13 +26,13 @@ import { Location, NavigateFunction } from 'react-router-dom';
 
 import Head from '@/components/Head';
 import Header from '@/components/Header';
-import WorkspaceLogs from '@/components/WorkspaceLogs';
 import WorkspaceProgress from '@/components/WorkspaceProgress';
 import {
   getRestartInDebugModeLocation,
   getRestartInSafeModeLocation,
 } from '@/components/WorkspaceProgress/StartingSteps/StartWorkspace/prepareRestart';
 import WorkspaceEvents from '@/components/Workspaces/Events';
+import WorkspaceLogs from '@/components/Workspaces/Logs';
 import { ToggleBarsContext } from '@/contexts/ToggleBars';
 import styles from '@/pages/Loader/index.module.css';
 import { DevWorkspaceStatus, LoaderTab } from '@/services/helpers/types';

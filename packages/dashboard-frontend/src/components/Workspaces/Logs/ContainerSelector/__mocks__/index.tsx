@@ -12,7 +12,7 @@
 
 import React from 'react';
 
-import { Props, State } from '@/components/WorkspaceLogs/ContainerSelector';
+import { Props, State } from '@/components/Workspaces/Logs/ContainerSelector';
 
 export class WorkspaceLogsContainerSelector extends React.PureComponent<Props, State> {
   constructor(props: Props) {

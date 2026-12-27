@@ -16,11 +16,11 @@ import { FileIcon } from '@patternfly/react-icons';
 import React from 'react';
 import { connect, ConnectedProps } from 'react-redux';
 
-import { WorkspaceLogsContainerSelector } from '@/components/WorkspaceLogs/ContainerSelector';
-import styles from '@/components/WorkspaceLogs/index.module.css';
-import { WorkspaceLogsToolsPanel } from '@/components/WorkspaceLogs/ToolsPanel';
-import { WorkspaceLogsViewer } from '@/components/WorkspaceLogs/Viewer';
-import { WorkspaceLogsViewerTools } from '@/components/WorkspaceLogs/ViewerTools';
+import { WorkspaceLogsContainerSelector } from '@/components/Workspaces/Logs/ContainerSelector';
+import styles from '@/components/Workspaces/Logs/index.module.css';
+import { WorkspaceLogsToolsPanel } from '@/components/Workspaces/Logs/ToolsPanel';
+import { WorkspaceLogsViewer } from '@/components/Workspaces/Logs/Viewer';
+import { WorkspaceLogsViewerTools } from '@/components/Workspaces/Logs/ViewerTools';
 import { Workspace } from '@/services/workspace-adapter';
 import { RootState } from '@/store';
 import { ContainerLogs, podLogsActionCreators } from '@/store/Pods/Logs';

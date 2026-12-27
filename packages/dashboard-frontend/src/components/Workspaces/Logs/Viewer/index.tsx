@@ -12,8 +12,8 @@
 
 import React from 'react';
 
-import styles from '@/components/WorkspaceLogs/Viewer/index.module.css';
 import { enqueueAnnouncement } from '@/components/WorkspaceProgress/StepTitle/announceQueue';
+import styles from '@/components/Workspaces/Logs/Viewer/index.module.css';
 import { ContainerLogs } from '@/store/Pods/Logs';
 
 const LOGS_CONTAINER_ID = 'output-logs';

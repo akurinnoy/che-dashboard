@@ -14,7 +14,7 @@ import { Button, Divider, Flex, FlexItem } from '@patternfly/react-core';
 import { CompressIcon, DownloadIcon, ExpandIcon } from '@patternfly/react-icons';
 import React from 'react';
 
-import styles from '@/components/WorkspaceLogs/ViewerTools/index.module.css';
+import styles from '@/components/Workspaces/Logs/ViewerTools/index.module.css';
 import { ToggleBarsContext } from '@/contexts/ToggleBars';
 
 export type Props = {
