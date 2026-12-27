@@ -21,6 +21,7 @@ import { ROUTE } from '@/Routes';
 import { subscribeAgentSandboxesWatch } from '@/services/agentSpace/agentSandboxesWatch';
 import {
   AgentSandboxListEntry,
+  deleteAgentSandbox,
   listAgentSandboxes,
   startAgentSandbox,
   stopAgentSandbox,
@@ -30,6 +31,7 @@ import { che } from '@/services/models';
 import { MockStoreBuilder } from '@/store/__mocks__/mockStore';
 
 jest.mock('@/services/backend-client/agentSandboxApi', () => ({
+  deleteAgentSandbox: jest.fn(),
   listAgentSandboxes: jest.fn(),
   startAgentSandbox: jest.fn(),
   stopAgentSandbox: jest.fn(),
@@ -58,6 +60,7 @@ describe('AgentSpaceList', () => {
     jest.mocked(listAgentSandboxes).mockResolvedValue([]);
     jest.mocked(startAgentSandbox).mockReset();
     jest.mocked(stopAgentSandbox).mockReset();
+    jest.mocked(deleteAgentSandbox).mockReset();
   });
 
   it('should navigate home and neither watch nor fetch when the feature flag is off', () => {
@@ -373,6 +376,137 @@ describe('AgentSpaceList', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(stopAgentSandbox).not.toHaveBeenCalled();
     expect(screen.getByText('Running')).toBeInTheDocument();
+  });
+
+  it('should open the delete confirmation from the kebab Delete action', async () => {
+    jest.mocked(listAgentSandboxes).mockResolvedValue([buildStoppedListEntry()]);
+
+    renderComponent(true);
+
+    await waitFor(() => expect(screen.getByRole('grid')).toBeInTheDocument());
+
+    const kebab = () => buildKebabToggle('agent-sandbox-abcd1234');
+    fireEvent.click(kebab());
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Delete agent?' });
+    expect(within(dialog).getByText(/agent-sandbox-abcd1234/)).toBeInTheDocument();
+    expect(within(dialog).getByTestId('agent-skip-cleanup')).toBeInTheDocument();
+    expect(within(dialog).getByTestId('agent-skip-cleanup')).not.toBeChecked();
+  });
+
+  it('should delete a stopped agent after confirmation and keep the row gone when the watch DELETED event also fires', async () => {
+    jest.mocked(listAgentSandboxes).mockResolvedValue([buildStoppedListEntry()]);
+    jest.mocked(deleteAgentSandbox).mockResolvedValue(undefined);
+
+    renderComponent(true);
+
+    await waitFor(() => expect(screen.getByRole('grid')).toBeInTheDocument());
+
+    const kebab = () => buildKebabToggle('agent-sandbox-abcd1234');
+    fireEvent.click(kebab());
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Delete agent?' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    await waitFor(() =>
+      expect(deleteAgentSandbox).toHaveBeenCalledWith(namespace, 'agent-sandbox-abcd1234', false),
+    );
+    await waitFor(() => expect(screen.queryByRole('grid')).toBeNull());
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    const watchDeletedCallback = jest.mocked(subscribeAgentSandboxesWatch).mock.calls[0][2];
+    act(() => {
+      watchDeletedCallback(buildStoppedDevWorkspace());
+    });
+
+    expect(screen.getByRole('heading', { name: 'No agents' })).toBeInTheDocument();
+    expect(screen.queryByTestId('agents-list-error')).toBeNull();
+    expect(deleteAgentSandbox).toHaveBeenCalledTimes(1);
+  });
+
+  it('should delete an agent with the skip-cleanup escape hatch when the checkbox is checked', async () => {
+    jest.mocked(listAgentSandboxes).mockResolvedValue([buildStoppedListEntry()]);
+    jest.mocked(deleteAgentSandbox).mockResolvedValue(undefined);
+
+    renderComponent(true);
+
+    await waitFor(() => expect(screen.getByRole('grid')).toBeInTheDocument());
+
+    const kebab = () => buildKebabToggle('agent-sandbox-abcd1234');
+    fireEvent.click(kebab());
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Delete agent?' });
+    fireEvent.click(within(dialog).getByTestId('agent-skip-cleanup'));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    await waitFor(() =>
+      expect(deleteAgentSandbox).toHaveBeenCalledWith(namespace, 'agent-sandbox-abcd1234', true),
+    );
+    await waitFor(() => expect(screen.queryByRole('grid')).toBeNull());
+  });
+
+  it('should keep the row and show the failure inside the modal when the delete fails, and retry only on the user confirmation', async () => {
+    jest.mocked(listAgentSandboxes).mockResolvedValue([buildStoppedListEntry()]);
+    jest.mocked(deleteAgentSandbox).mockResolvedValue(undefined);
+    jest
+      .mocked(deleteAgentSandbox)
+      .mockRejectedValueOnce(
+        new Error(
+          "Failed to delete the agent sandbox 'agent-sandbox-abcd1234'. The agent sandbox gateway is unreachable.",
+        ),
+      );
+
+    renderComponent(true);
+
+    await waitFor(() => expect(screen.getByRole('grid')).toBeInTheDocument());
+
+    const kebab = () => buildKebabToggle('agent-sandbox-abcd1234');
+    fireEvent.click(kebab());
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Delete agent?' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    await waitFor(() => expect(screen.getByTestId('agent-delete-error')).toBeInTheDocument());
+    expect(screen.getByTestId('agent-delete-error')).toHaveTextContent(
+      /agent sandbox gateway is unreachable/,
+    );
+    // the open modal hides the page content from the accessibility tree,
+    // so the row is asserted through a hidden-aware role query
+    expect(screen.getByRole('grid', { hidden: true })).toBeInTheDocument();
+    expect(screen.getByText('Stopped')).toBeInTheDocument();
+    expect(within(dialog).getByTestId('agent-skip-cleanup')).toBeInTheDocument();
+    expect(deleteAgentSandbox).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(within(dialog).getByTestId('agent-skip-cleanup'));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    await waitFor(() => expect(deleteAgentSandbox).toHaveBeenCalledTimes(2));
+    expect(deleteAgentSandbox).toHaveBeenLastCalledWith(namespace, 'agent-sandbox-abcd1234', true);
+    await waitFor(() => expect(screen.queryByRole('grid')).toBeNull());
+    expect(screen.queryByTestId('agent-delete-error')).toBeNull();
+  });
+
+  it('should close the delete modal without calling the api on cancel', async () => {
+    jest.mocked(listAgentSandboxes).mockResolvedValue([buildStoppedListEntry()]);
+
+    renderComponent(true);
+
+    await waitFor(() => expect(screen.getByRole('grid')).toBeInTheDocument());
+
+    const kebab = () => buildKebabToggle('agent-sandbox-abcd1234');
+    fireEvent.click(kebab());
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Delete agent?' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(deleteAgentSandbox).not.toHaveBeenCalled();
+    expect(screen.getByText('Stopped')).toBeInTheDocument();
   });
 
   function buildKebabToggle(agentName: string): HTMLButtonElement {

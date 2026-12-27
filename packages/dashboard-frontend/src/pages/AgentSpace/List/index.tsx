@@ -26,6 +26,7 @@ import { NavigateFunction } from 'react-router-dom';
 
 import AgentActionModals from '@/components/AgentSpace/AgentActionModals';
 import AgentsTable, { AgentsTableRowActions } from '@/components/AgentSpace/AgentsTable';
+import DeleteAgentModal from '@/components/AgentSpace/DeleteAgentModal';
 import Head from '@/components/Head';
 import { ROUTE } from '@/Routes';
 import {
@@ -34,6 +35,7 @@ import {
 } from '@/services/agentSpace/agentSandboxesWatch';
 import { getAgentStatus } from '@/services/agentSpace/status';
 import {
+  deleteAgentSandbox,
   listAgentSandboxes,
   startAgentSandbox,
   stopAgentSandbox,
@@ -60,6 +62,9 @@ type State = {
   pendingAction: PendingAction | undefined;
   pendingDevworkspace: devfileApi.DevWorkspace | undefined;
   isActionPending: boolean;
+  pendingDeleteDevworkspace: devfileApi.DevWorkspace | undefined;
+  isDeletePending: boolean;
+  deleteError: string | undefined;
   openingAgentName: string | undefined;
 };
 
@@ -71,6 +76,9 @@ export class AgentSpaceList extends React.PureComponent<Props, State> {
     pendingAction: undefined,
     pendingDevworkspace: undefined,
     isActionPending: false,
+    pendingDeleteDevworkspace: undefined,
+    isDeletePending: false,
+    deleteError: undefined,
     openingAgentName: undefined,
   };
 
@@ -82,14 +90,10 @@ export class AgentSpaceList extends React.PureComponent<Props, State> {
    * every fetch so a user-triggered retry always applies its own result.
    */
   private watchDeliveredUpdate = false;
-  /**
-   * Placeholder delete: the delete confirmation is wired in a follow-up
-   * change; the stub keeps the kebab renderable meanwhile.
-   */
   private readonly actions: AgentsTableRowActions = {
     onStart: devworkspace => this.requestAction('start', devworkspace),
     onStop: devworkspace => this.requestAction('stop', devworkspace),
-    onDelete: () => undefined,
+    onDelete: devworkspace => this.requestDelete(devworkspace),
     onOpen: devworkspace => this.openAgent(devworkspace),
   };
 
@@ -237,6 +241,56 @@ export class AgentSpaceList extends React.PureComponent<Props, State> {
       });
   }
 
+  private requestDelete(devworkspace: devfileApi.DevWorkspace): void {
+    this.setState({ pendingDeleteDevworkspace: devworkspace, deleteError: undefined });
+  }
+
+  private cancelDelete(): void {
+    this.setState({
+      pendingDeleteDevworkspace: undefined,
+      isDeletePending: false,
+      deleteError: undefined,
+    });
+  }
+
+  /**
+   * Deletes the pending agent. Only the user's explicit confirmation reaches
+   * this method, so the skip-cleanup escape hatch is never set silently. On
+   * success the row is dropped from the local state — the removal is
+   * idempotent, so a watch DELETED event landing afterwards is harmless. On
+   * failure the row stays and the modal stays open with the error, ready for
+   * another user-driven confirmation.
+   */
+  private confirmDelete(skipCleanup: boolean): void {
+    const { defaultNamespace } = this.props;
+    const { pendingDeleteDevworkspace } = this.state;
+    if (pendingDeleteDevworkspace === undefined) {
+      return;
+    }
+
+    const agentName = pendingDeleteDevworkspace.metadata.name;
+    const agentUid = pendingDeleteDevworkspace.metadata.uid;
+    this.setState({ isDeletePending: true, deleteError: undefined });
+    deleteAgentSandbox(defaultNamespace, agentName, skipCleanup)
+      .then(() => {
+        if (this.isUnmounted) {
+          return;
+        }
+        this.setState(prevState => ({
+          agents: prevState.agents.filter(agent => agent.metadata.uid !== agentUid),
+          pendingDeleteDevworkspace: undefined,
+          isDeletePending: false,
+          deleteError: undefined,
+        }));
+      })
+      .catch(e => {
+        if (this.isUnmounted) {
+          return;
+        }
+        this.setState({ isDeletePending: false, deleteError: helpers.errors.getMessage(e) });
+      });
+  }
+
   public render(): React.ReactElement {
     const {
       agents,
@@ -245,6 +299,9 @@ export class AgentSpaceList extends React.PureComponent<Props, State> {
       pendingAction,
       pendingDevworkspace,
       isActionPending,
+      pendingDeleteDevworkspace,
+      isDeletePending,
+      deleteError,
       openingAgentName,
     } = this.state;
 
@@ -294,6 +351,13 @@ export class AgentSpaceList extends React.PureComponent<Props, State> {
           isPending={isActionPending}
           onCancel={() => this.cancelAction()}
           onConfirm={() => this.confirmAction()}
+        />
+        <DeleteAgentModal
+          devworkspace={pendingDeleteDevworkspace}
+          isPending={isDeletePending}
+          error={deleteError}
+          onCancel={() => this.cancelDelete()}
+          onDelete={skipCleanup => this.confirmDelete(skipCleanup)}
         />
       </>
     );
