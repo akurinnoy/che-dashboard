@@ -104,6 +104,21 @@ export function openExecConnection(
 
   socket.onopen = () => callbacks.onOpen();
 
+  socket.onerror = () => {
+    // A failure before the socket ever opened (a refused upgrade, an
+    // unreachable server) must surface: without this handler it would
+    // only ever arrive as a bare close, and the terminal would sit in
+    // its connecting state. Failures on an open socket are ignored here
+    // — they always surface through onclose — and the flag makes the
+    // close that follows this error a no-op, so the failure is reported
+    // exactly once.
+    if (closed || socket.readyState === WebSocket.OPEN) {
+      return;
+    }
+    closed = true;
+    callbacks.onError('connection-failed', 'The exec connection could not be established.');
+  };
+
   socket.onmessage = (event: MessageEvent<string>) => {
     let frame: unknown;
     try {

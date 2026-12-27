@@ -42,6 +42,7 @@ import {
   assertAgentSandboxDevWorkspaceIsSandbox,
   assertAgentSandboxImagePinned,
   getAgentSandboxWorkloadKind,
+  isDns1123Label,
   validateAgentSandboxDevWorkspace,
 } from '@/services/agentSandbox/validation';
 import { getSchema } from '@/services/helpers';
@@ -53,11 +54,6 @@ const tags = ['Agent Sandbox'];
 // syntactically here; the authoritative validation happens outside the
 // dashboard when the sandbox starts.
 const PROVIDER_NAME_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}$/;
-
-// DNS-1123 label: the format the generated sandbox names use, and what the
-// Kubernetes API requires of metadata.name.
-const SANDBOX_NAME_PATTERN = /^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/;
-const SANDBOX_NAME_MAX_LENGTH = 63;
 
 interface IAgentSandboxDeleteQuery {
   skipCleanup?: string;
@@ -73,7 +69,7 @@ interface IAgentSandboxDeleteQuery {
  * valid DNS-1123 label.
  */
 function assertValidSandboxName(name: string): void {
-  if (!SANDBOX_NAME_PATTERN.test(name) || name.length > SANDBOX_NAME_MAX_LENGTH) {
+  if (!isDns1123Label(name)) {
     throw new AgentSandboxValidationError(
       AgentSandboxErrorCode.INVALID_SANDBOX_NAME,
       `The sandbox name "${sanitizeForErrorMessage(name)}" is invalid: it must be a DNS-1123 label (lowercase alphanumeric characters or "-", starting and ending with an alphanumeric, max 63 characters).`,

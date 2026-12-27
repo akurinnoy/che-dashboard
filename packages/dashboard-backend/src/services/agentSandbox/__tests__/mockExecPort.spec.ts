@@ -194,33 +194,33 @@ describe('createMockTokenValidator', () => {
     const validator = createMockTokenValidator();
     const futureExp = Math.floor(Date.now() / 1000) + 3600;
 
-    expect(validator.validate(buildToken(futureExp))).toBe(true);
+    expect(validator.isMockTokenNotExpired(buildToken(futureExp))).toBe(true);
   });
 
   test('rejects a token whose exp claim is in the past', () => {
     const validator = createMockTokenValidator();
     const pastExp = Math.floor(Date.now() / 1000) - 3600;
 
-    expect(validator.validate(buildToken(pastExp))).toBe(false);
+    expect(validator.isMockTokenNotExpired(buildToken(pastExp))).toBe(false);
   });
 
   test('rejects a revoked token even when its exp claim is in the future', () => {
     const token = buildToken(Math.floor(Date.now() / 1000) + 3600);
     const validator = createMockTokenValidator([token]);
 
-    expect(validator.validate(token)).toBe(false);
+    expect(validator.isMockTokenNotExpired(token)).toBe(false);
   });
 
   test('accepts a valid token that is absent from the revoked list', () => {
     const validator = createMockTokenValidator(['some-other-token']);
     const futureExp = Math.floor(Date.now() / 1000) + 3600;
 
-    expect(validator.validate(buildToken(futureExp))).toBe(true);
+    expect(validator.isMockTokenNotExpired(buildToken(futureExp))).toBe(true);
   });
 
   test('rejects a malformed token', () => {
     const validator = createMockTokenValidator();
 
-    expect(validator.validate('not-a-jwt')).toBe(false);
+    expect(validator.isMockTokenNotExpired('not-a-jwt')).toBe(false);
   });
 });

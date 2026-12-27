@@ -16,7 +16,7 @@ import { assertAllowedExecUpgrade } from '@/services/agentSandbox/exec/execOrigi
 import { EXEC_DENIAL, EXEC_SUBPROTOCOL } from '@/services/agentSandbox/exec/execProtocol';
 import { AgentSandboxExecDeniedError } from '@/services/agentSandbox/exec/execTargetResolver';
 import {
-  getExecCallerId,
+  decodeExecCallerIdUnchecked,
   getExecConnectionToken,
 } from '@/services/agentSandbox/exec/getExecConnectionToken';
 
@@ -72,21 +72,21 @@ describe('getExecConnectionToken', () => {
   });
 });
 
-describe('getExecCallerId', () => {
+describe('decodeExecCallerIdUnchecked', () => {
   test('decodes the preferred_username claim of the token payload', () => {
     const token = buildJwt({ preferred_username: 'alice', sub: 'user-123' });
 
-    expect(getExecCallerId(token)).toBe('alice');
+    expect(decodeExecCallerIdUnchecked(token)).toBe('alice');
   });
 
   test('falls back to the sub claim when preferred_username is absent', () => {
     const token = buildJwt({ sub: 'user-123' });
 
-    expect(getExecCallerId(token)).toBe('user-123');
+    expect(decodeExecCallerIdUnchecked(token)).toBe('user-123');
   });
 
   test('returns undefined for a malformed token', () => {
-    expect(getExecCallerId('not-a-jwt')).toBeUndefined();
+    expect(decodeExecCallerIdUnchecked('not-a-jwt')).toBeUndefined();
   });
 });
 
@@ -139,6 +139,67 @@ describe('assertAllowedExecUpgrade', () => {
     });
 
     expect(() => assertAllowedExecUpgrade(request)).not.toThrow();
+  });
+
+  test('accepts a same-host origin when the host header carries an explicit default port', () => {
+    const request = buildRequest({
+      host: 'che.example:443',
+      origin: 'https://che.example',
+      'sec-websocket-protocol': EXEC_SUBPROTOCOL,
+    });
+
+    expect(() => assertAllowedExecUpgrade(request)).not.toThrow();
+  });
+
+  test('accepts a same-host origin regardless of case', () => {
+    const request = buildRequest({
+      host: 'CHE.Example',
+      origin: 'https://che.example',
+      'sec-websocket-protocol': EXEC_SUBPROTOCOL,
+    });
+
+    expect(() => assertAllowedExecUpgrade(request)).not.toThrow();
+  });
+
+  test('accepts an allowlist entry with a trailing slash or an explicit default port', () => {
+    process.env[ALLOWED_ORIGINS_ENV] = 'https://trusted.example/, https://other.example:443';
+    const trusted = buildRequest({
+      host: 'che.example',
+      origin: 'https://trusted.example',
+      'sec-websocket-protocol': EXEC_SUBPROTOCOL,
+    });
+    const withPort = buildRequest({
+      host: 'che.example',
+      origin: 'https://other.example',
+      'sec-websocket-protocol': EXEC_SUBPROTOCOL,
+    });
+
+    expect(() => assertAllowedExecUpgrade(trusted)).not.toThrow();
+    expect(() => assertAllowedExecUpgrade(withPort)).not.toThrow();
+  });
+
+  test('accepts an allowlist entry regardless of case', () => {
+    process.env[ALLOWED_ORIGINS_ENV] = 'https://Trusted.Example';
+    const request = buildRequest({
+      host: 'che.example',
+      origin: 'https://trusted.example',
+      'sec-websocket-protocol': EXEC_SUBPROTOCOL,
+    });
+
+    expect(() => assertAllowedExecUpgrade(request)).not.toThrow();
+  });
+
+  test('rejects an allowlist entry without a scheme instead of matching everything', () => {
+    process.env[ALLOWED_ORIGINS_ENV] = 'trusted.example';
+    const request = buildRequest({
+      host: 'che.example',
+      origin: 'https://trusted.example',
+      'sec-websocket-protocol': EXEC_SUBPROTOCOL,
+    });
+
+    const denial = captureDenial(() => assertAllowedExecUpgrade(request));
+    expect(denial?.code).toBe(EXEC_DENIAL.ORIGIN_REJECTED);
+    delete process.env[ALLOWED_ORIGINS_ENV];
   });
 
   test('rejects a subprotocol that omits the exec subprotocol with subprotocol-rejected', () => {

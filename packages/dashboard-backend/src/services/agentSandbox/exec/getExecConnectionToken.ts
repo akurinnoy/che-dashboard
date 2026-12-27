@@ -102,18 +102,18 @@ function decodeTokenPayload(token: string): ExecTokenPayload | undefined {
 }
 
 /**
- * Returns the caller id the token's claims name: the
- * `preferred_username` claim, falling back to `sub`. A token whose payload
- * names neither, or that cannot be decoded, yields undefined.
- *
- * The claims are read, never verified here: the token was accepted as the
- * caller's credential upstream, and this id is used for labeling and
- * authorization cross-checks, not for authentication.
+ * Decodes the caller id the token's claims name — the `preferred_username`
+ * claim, falling back to `sub` — WITHOUT verifying the token: no signature,
+ * expiry, issuer, or audience check runs here, so the value is only as
+ * trustworthy as the verification the caller performs around it. A token
+ * whose payload names neither claim, or that cannot be decoded, yields
+ * undefined. The "Unchecked" in the name is load-bearing: callers must not
+ * treat the result as proof of identity, only as the id the token claims.
  *
  * @param token the caller's token
- * @returns the caller id the claims name, or undefined
+ * @returns the caller id the token's claims name, or undefined
  */
-export function getExecCallerId(token: string): string | undefined {
+export function decodeExecCallerIdUnchecked(token: string): string | undefined {
   const payload = decodeTokenPayload(token);
   if (payload === undefined) {
     return undefined;

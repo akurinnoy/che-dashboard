@@ -93,10 +93,11 @@ export interface AgentSandboxExecTarget {
  * resolved target cannot point outside it. The pod annotation is writable
  * by anyone who can update the DevWorkspace, so the resolved pod is
  * cross-checked against the labels the DevWorkspace operator stamps on
- * sandbox pods: `devworkspace_id` must match the DevWorkspace uid and
- * `creator` must match the caller id. A pod that carries no labels at all
- * skips the cross-check — a documented behavior for pods not yet stamped
- * by the operator. Supervisor pods and supervisor containers are refused
+ * sandbox pods — and the check fails closed: the pod must carry the
+ * `devworkspace_id` label and it must match the DevWorkspace uid, so a
+ * pod without the operator's labels (an attacker-created pod, or one not
+ * yet stamped) is refused. The `creator` label, when present, must match
+ * the caller id. Supervisor pods and supervisor containers are refused
  * outright: the supervisor holds the sandbox control plane and must not
  * be reachable through the exec channel.
  *
@@ -221,8 +222,10 @@ function readPodName(devWorkspace: AgentSandboxDevWorkspace, sandboxName: string
 
 /**
  * Verifies that the annotation-addressed pod carries the labels of the
- * sandbox's DevWorkspace. A pod with no labels skips the check — see the
- * resolver's doc comment.
+ * sandbox's DevWorkspace, and fails closed: the pod must carry the
+ * `devworkspace_id` label and it must match the DevWorkspace uid, so a
+ * pod the operator never stamped is refused — see the resolver's doc
+ * comment. The `creator` label, when present, must match the caller id.
  */
 function crossCheckPodLabels(
   pod: V1Pod,
@@ -230,22 +233,19 @@ function crossCheckPodLabels(
   callerId: string,
   sandboxName: string,
 ): void {
-  const labels = pod.metadata?.labels;
-  if (!labels) {
-    return;
-  }
   const refuse = (): AgentSandboxExecDeniedError =>
     new AgentSandboxExecDeniedError(
       EXEC_DENIAL.LABEL_MISMATCH_REFUSED,
       `The pod of the agent sandbox "${sanitizeForErrorMessage(sandboxName)}" does not belong to the requested sandbox.`,
     );
 
-  const devWorkspaceId = labels[DEVWORKSPACE_ID_LABEL];
-  if (devWorkspaceId !== undefined && devWorkspaceId !== devWorkspaceUid) {
+  const labels = pod.metadata?.labels;
+  const devWorkspaceId = labels?.[DEVWORKSPACE_ID_LABEL];
+  if (devWorkspaceId === undefined || devWorkspaceId !== devWorkspaceUid) {
     throw refuse();
   }
 
-  const creator = labels[CREATOR_LABEL];
+  const creator = labels?.[CREATOR_LABEL];
   if (creator !== undefined && creator !== callerId) {
     throw refuse();
   }

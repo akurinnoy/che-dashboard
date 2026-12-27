@@ -16,6 +16,9 @@ import { FastifyInstance, FastifyRequest } from 'fastify';
 import WebSocket from 'ws';
 
 import { baseApiPath } from '@/constants/config';
+import { isLocalRun } from '@/localRun';
+import { getDevWorkspaceClient } from '@/routes/api/helpers/getDevWorkspaceClient';
+import { getServiceAccountToken } from '@/routes/api/helpers/getServiceAccountToken';
 import { resolveAgentSandboxExecConfig } from '@/services/agentSandbox/exec/execConfig';
 import { assertAllowedExecUpgrade } from '@/services/agentSandbox/exec/execOriginAllowlist';
 import {
@@ -34,7 +37,7 @@ import {
   resolveAgentSandboxExecTarget,
 } from '@/services/agentSandbox/exec/execTargetResolver';
 import {
-  getExecCallerId,
+  decodeExecCallerIdUnchecked,
   getExecConnectionToken,
 } from '@/services/agentSandbox/exec/getExecConnectionToken';
 import {
@@ -43,7 +46,26 @@ import {
   MockExecSession,
   startMockExecSession,
 } from '@/services/agentSandbox/exec/mockExecPort';
+import { isDns1123Label } from '@/services/agentSandbox/validation';
 import { logger } from '@/utils/logger';
+
+/**
+ * The only query parameters an exec upgrade may carry. Anything else —
+ * a `pod`, a `pod-name`, any future-looking variant — is refused, so a
+ * client can never smuggle a hint about the exec target.
+ */
+const ALLOWED_QUERY_PARAMS = new Set(['namespace', 'sandboxName', 'command']);
+
+/** The largest terminal dimension a resize frame may carry. */
+const TERMINAL_DIMENSION_MAX = 1024;
+
+/**
+ * The largest `data` a single input frame may carry. The WebSocket
+ * server already bounds the whole frame (see the plugin registration);
+ * this second layer keeps a handler-level bound even if that one is
+ * relaxed, and drops oversized frames without tearing the session down.
+ */
+const MAX_INPUT_FRAME_DATA_BYTES = 64 * 1024;
 
 /** The caller and the sandbox an exec connection asks to attach to. */
 export interface AgentSandboxExecRequest {
@@ -69,6 +91,11 @@ export interface AgentSandboxExecDeps {
   validateToken(token: string): boolean;
   /** The caller id the token's claims name, or undefined when they name none. */
   getCallerId(token: string): string | undefined;
+  /**
+   * Whether the agent sandbox feature is enabled in the cluster
+   * configuration, checked per connection before anything else runs.
+   */
+  isFeatureEnabled(): Promise<boolean>;
   /** How often a supervised session is pinged and re-checked. */
   keepAliveIntervalMs: number;
 }
@@ -204,6 +231,13 @@ export function createAgentSandboxExecHandler(
         deny(EXEC_DENIAL.UNAUTHENTICATED, 'The exec connection must carry the caller token.');
         return;
       }
+      // An invalid or expired token is refused here, at connect time —
+      // not on the first supervision tick after the session is already
+      // open.
+      if (!deps.validateToken(token)) {
+        deny(EXEC_DENIAL.UNAUTHENTICATED, 'The token of the exec connection is not valid.');
+        return;
+      }
 
       // The upgrade guard: the caller must be the dashboard's own site,
       // speaking the exec channel protocol.
@@ -218,14 +252,18 @@ export function createAgentSandboxExecHandler(
       }
 
       // The query names a sandbox, never a pod or container: the target is
-      // chosen by the server-side resolution only.
+      // chosen by the server-side resolution only. Every parameter outside
+      // the allowlist is refused — not just the obvious `pod` and
+      // `container` spellings — so no variant can smuggle a target hint.
       const query = readQuery(request);
-      if ('pod' in query || 'container' in query) {
-        deny(
-          EXEC_DENIAL.CLIENT_TARGET_REFUSED,
-          'The exec target is chosen by the server; a client-named pod or container is never used.',
-        );
-        return;
+      for (const key of Object.keys(query)) {
+        if (!ALLOWED_QUERY_PARAMS.has(key)) {
+          deny(
+            EXEC_DENIAL.CLIENT_TARGET_REFUSED,
+            'The exec request may carry only the namespace, sandbox, and command parameters; the exec target is chosen by the server.',
+          );
+          return;
+        }
       }
       const namespace = readStringParam(query, 'namespace');
       const sandboxName = readStringParam(query, 'sandboxName');
@@ -237,8 +275,37 @@ export function createAgentSandboxExecHandler(
         );
         return;
       }
+      // The same name rule the sibling REST routes enforce: a value that is
+      // not a DNS-1123 label would only fail later, as an opaque apiserver
+      // error, so it is refused here with a typed denial instead.
+      if (!isDns1123Label(namespace) || !isDns1123Label(sandboxName)) {
+        deny(
+          EXEC_DENIAL.INVALID_REQUEST,
+          'The namespace and the sandbox name must each be a DNS-1123 label (lowercase alphanumeric characters or "-", starting and ending with an alphanumeric, max 63 characters).',
+        );
+        return;
+      }
       audit.namespace = namespace;
       audit.sandboxName = sandboxName;
+
+      // The feature gate, checked per connection like the sibling mutation
+      // routes check it per request: while the agent sandbox feature is
+      // off in the cluster configuration, no exec connection is accepted.
+      // A read that fails closes the connection too — the gate fails
+      // closed.
+      try {
+        if (!(await deps.isFeatureEnabled())) {
+          deny(
+            EXEC_DENIAL.AGENT_SANDBOX_DISABLED,
+            'The agent sandbox feature is disabled on this cluster (spec.agentSandbox.enabled).',
+          );
+          return;
+        }
+      } catch (error) {
+        logger.error(error, 'Agent sandbox exec: reading the feature flag failed.');
+        deny(EXEC_DENIAL.INTERNAL_ERROR, 'The agent sandbox feature flag could not be read.');
+        return;
+      }
 
       // The caller id the token claims.
       const callerId = deps.getCallerId(token);
@@ -257,7 +324,6 @@ export function createAgentSandboxExecHandler(
         deps.registry.open({
           userId: callerId,
           sessionId,
-          touch: () => deps.registry.touch(sessionId),
           close: denialCode => deny(denialCode, describeTeardown(denialCode)),
         });
       } catch (error) {
@@ -295,11 +361,20 @@ export function createAgentSandboxExecHandler(
 
       // The session runs and its streams are wired to the socket.
       session = deps.startExec(target, command);
-      session.onOutput((data: string) => send({ op: 'output', data }));
+      // Outbound output counts as activity too: a session that streams a
+      // long build log without any client keystroke must not idle out, so
+      // every output frame restarts the idle window.
+      session.onOutput((data: string) => {
+        send({ op: 'output', data });
+        deps.registry.touch(sessionId);
+      });
       session.onExit((exitCode: number) => {
         if (finished) {
           return;
         }
+        // A normal exit is a disconnect too: log it before finish() flips
+        // the flags the disconnect log depends on.
+        logDisconnect();
         send({ op: 'exit', exitCode });
         finish();
         if (ws.readyState === WebSocket.OPEN) {
@@ -358,7 +433,11 @@ function parseClientFrame(data: WebSocket.Data): ExecClientFrame | undefined {
   return isExecClientFrame(parsed) ? parsed : undefined;
 }
 
-/** Narrows an unknown value to a well-formed client frame. */
+/**
+ * Narrows an unknown value to a well-formed client frame. Malformed frames
+ * are dropped by the caller: a frame the protocol does not define — or one
+ * whose payload exceeds the bounds above — has no effect on the session.
+ */
 function isExecClientFrame(value: unknown): value is ExecClientFrame {
   if (typeof value !== 'object' || value === null) {
     return false;
@@ -366,14 +445,28 @@ function isExecClientFrame(value: unknown): value is ExecClientFrame {
   const record = value as { op?: unknown; data?: unknown; cols?: unknown; rows?: unknown };
   switch (record.op) {
     case 'input':
-      return typeof record.data === 'string';
+      return typeof record.data === 'string' && record.data.length <= MAX_INPUT_FRAME_DATA_BYTES;
     case 'resize':
-      return typeof record.cols === 'number' && typeof record.rows === 'number';
+      return isTerminalDimension(record.cols) && isTerminalDimension(record.rows);
     case 'close':
       return true;
     default:
       return false;
   }
+}
+
+/**
+ * Whether a value is a terminal dimension a resize frame may carry: a
+ * finite positive integer within the bound. Zero, negatives, fractions,
+ * and infinities are never a terminal size.
+ */
+function isTerminalDimension(value: unknown): boolean {
+  return (
+    typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value > 0 &&
+    value <= TERMINAL_DIMENSION_MAX
+  );
 }
 
 /** The client-facing message of a teardown the server initiated. */
@@ -391,11 +484,51 @@ function describeTeardown(code: ExecDenialCode): string {
 }
 
 /**
+ * The environment variable that force-enables the MOCK exec wiring outside
+ * a local run. The mock wiring serves an effectively unauthenticated exec
+ * endpoint (see the KNOWN-OPEN list on
+ * {@link createDefaultAgentSandboxExecDeps}), so outside a local run it is
+ * built only when this variable is explicitly set to "true" — a
+ * deliberate operator action for isolated test deployments, never a
+ * production configuration.
+ */
+export const ENV_ALLOW_MOCK = 'AGENT_SANDBOX_EXEC_ALLOW_MOCK';
+
+/**
  * Builds the default collaborators from the environment: the registry
  * configured through the exec session variables, the target resolver, the
  * mock exec port, and the mock token validator.
+ *
+ * MOCK — swap-ready. Outside a local run this function REFUSES to build
+ * the mock wiring unless {@link ENV_ALLOW_MOCK} is set to "true": the
+ * mock wiring does not authenticate the caller (the token is only
+ * decoded, never verified, and nothing sets the gateway session cookie),
+ * so serving it outside a development environment would expose an
+ * unauthenticated exec endpoint. The refusal terminates startup — the
+ * operator must either fix the wiring or explicitly opt in.
+ *
+ * KNOWN-OPEN — the items that block swapping in the real wiring:
+ * - the gateway's cookie bridge: nothing produces the
+ *   `agent_sandbox_session` cookie the production path reads;
+ * - signature/expiry/issuer/audience verification of the caller's token
+ *   (today only the payload is decoded, and the mock validator checks
+ *   the `exp` claim alone);
+ * - the exec admission webhook and the live-cluster exec plumbing of the
+ *   Kubernetes client (see the mock port module).
+ *
+ * Every mock collaborator logs a banner here, so a deployment that runs
+ * the mock wiring is announced at startup.
  */
-function createDefaultAgentSandboxExecDeps(): AgentSandboxExecDeps {
+export function createDefaultAgentSandboxExecDeps(): AgentSandboxExecDeps {
+  if (!isLocalRun() && process.env[ENV_ALLOW_MOCK] !== 'true') {
+    throw new Error(
+      `The agent sandbox exec route is wired to the MOCK cluster plumbing, which must not run outside a local development environment. ` +
+        `Set LOCAL_RUN=true for local development, or set ${ENV_ALLOW_MOCK}=true to force-enable the mock wiring for an isolated test deployment (never production).`,
+    );
+  }
+  logger.warn(
+    'MOCK: the agent sandbox exec channel is served by mock cluster plumbing — the caller is not authenticated and no real cluster is contacted.',
+  );
   const tokenValidator = createMockTokenValidator();
   const config = resolveAgentSandboxExecConfig(process.env);
   return {
@@ -406,22 +539,29 @@ function createDefaultAgentSandboxExecDeps(): AgentSandboxExecDeps {
     resolveTarget: resolveAgentSandboxExecTarget,
     createReader: createMockClusterReader,
     startExec: startMockExecSession,
-    validateToken: token => tokenValidator.validate(token),
-    getCallerId: getExecCallerId,
+    validateToken: token => tokenValidator.isMockTokenNotExpired(token),
+    getCallerId: decodeExecCallerIdUnchecked,
+    isFeatureEnabled: async () => {
+      // The same gate the sibling mutation routes use, read with the
+      // service account's client so it works before the caller is known.
+      const { serverConfigApi } = getDevWorkspaceClient(getServiceAccountToken());
+      const cheCustomResource = await serverConfigApi.fetchCheCustomResource();
+      return serverConfigApi.isAgentSandboxEnabled(cheCustomResource);
+    },
     keepAliveIntervalMs: config.keepAliveIntervalMs,
   };
 }
 
-/** The exec connection handler wired to the default collaborators. */
-export const agentSandboxExecHandler: (ws: WebSocket, request: FastifyRequest) => void =
-  createAgentSandboxExecHandler(createDefaultAgentSandboxExecDeps());
-
 /**
  * Registers the exec channel: a dedicated WebSocket route, separate from
- * the object-watch channel.
+ * the object-watch channel. The handler is built here, at registration
+ * time, so the mock-wiring refusal of
+ * {@link createDefaultAgentSandboxExecDeps} fires when the route is
+ * registered — loudly, at startup — rather than at module load.
  */
 export function registerAgentSandboxExecRoute(instance: FastifyInstance): void {
+  const handler = createAgentSandboxExecHandler(createDefaultAgentSandboxExecDeps());
   instance.register(async server => {
-    server.get(`${baseApiPath}/agent-sandbox/exec`, { websocket: true }, agentSandboxExecHandler);
+    server.get(`${baseApiPath}/agent-sandbox/exec`, { websocket: true }, handler);
   });
 }

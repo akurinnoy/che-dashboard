@@ -272,17 +272,59 @@ describe('SandboxTerminal', () => {
     );
     expect(screen.getByTestId('sandbox-terminal-reconnect')).toBeInTheDocument();
     expect(MockTerminal.instances).toHaveLength(0);
+    // A failed chunk download must not leave a live connection behind:
+    // nothing consumes its output anymore.
+    expect(currentConnection().close).toHaveBeenCalledTimes(1);
+  });
+
+  test('caps the pending output buffered while the terminal has not mounted', async () => {
+    let resolveBundle:
+      | ((bundle: { Terminal: typeof MockTerminal; FitAddon: typeof MockFitAddon }) => void)
+      | undefined;
+    mockLoadXterm.mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          resolveBundle = resolve;
+        }),
+    );
+
+    renderTerminal();
+    await act(async () => {
+      currentCallbacks().onOpen();
+    });
+
+    const chunkA = 'a'.repeat(100 * 1024);
+    const chunkB = 'b'.repeat(100 * 1024);
+    const chunkC = 'c'.repeat(100 * 1024);
+    await act(async () => {
+      currentCallbacks().onOutput(chunkA);
+      currentCallbacks().onOutput(chunkB);
+      currentCallbacks().onOutput(chunkC);
+    });
+
+    await act(async () => {
+      resolveBundle?.({ Terminal: MockTerminal, FitAddon: MockFitAddon });
+    });
+    await waitFor(() => expect(MockTerminal.instances.length).toBeGreaterThan(0));
+
+    const terminal = currentTerminal();
+    // 300 KiB were buffered while the terminal did not exist; only the
+    // newest ~256 KiB survive, so the earliest chunk is dropped.
+    expect(terminal.write).toHaveBeenCalledWith(chunkB);
+    expect(terminal.write).toHaveBeenCalledWith(chunkC);
+    expect(terminal.write).not.toHaveBeenCalledWith(chunkA);
   });
 
   test.each<[ExecDenialCode, string]>([
     ['still-provisioning', 'still provisioning'],
     ['forbidden', 'permission'],
     ['exec-webhook-unavailable', 'currently unavailable'],
+    ['agent-sandbox-disabled', 'currently unavailable'],
     ['sandbox-stopped', 'is stopped'],
     ['sandbox-not-found', 'was not found'],
-    ['session-limit-reached', 'maximum number of terminal sessions'],
-    ['unauthenticated', 'has ended'],
-    ['token-expired', 'has ended'],
+    ['session-limit-reached', 'maximum number of open terminal sessions'],
+    ['unauthenticated', 'could not be authenticated'],
+    ['token-expired', 'could not be authenticated'],
     ['idle-timeout', 'has ended'],
     ['sandbox-target-changed', 'has ended'],
     ['origin-rejected', 'failed unexpectedly'],

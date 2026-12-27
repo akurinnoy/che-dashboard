@@ -12,8 +12,6 @@
 
 import {
   DEFAULT_KEEP_ALIVE_INTERVAL_MS,
-  ENV_KEEP_ALIVE_INTERVAL_MS,
-  parsePositiveIntegerEnv,
   toPositiveInteger,
 } from '@/services/agentSandbox/exec/execConfig';
 import { EXEC_DENIAL, ExecDenialCode } from '@/services/agentSandbox/exec/execProtocol';
@@ -21,11 +19,6 @@ import { AgentSandboxExecTarget } from '@/services/agentSandbox/exec/execTargetR
 import { logger } from '@/utils/logger';
 
 export { DEFAULT_KEEP_ALIVE_INTERVAL_MS } from '@/services/agentSandbox/exec/execConfig';
-
-/** The interval configured through the environment, parsed once at module load. */
-const ENV_KEEP_ALIVE_INTERVAL_PARSED = parsePositiveIntegerEnv(
-  process.env[ENV_KEEP_ALIVE_INTERVAL_MS],
-);
 
 /**
  * A live exec session under supervision. `sendKeepAlive` keeps the
@@ -53,8 +46,9 @@ export interface ExecSupervisionDeps {
   /**
    * Overrides the keep-alive interval. Only a positive integer is honored;
    * anything else — zero, a negative number, a fraction — falls back to the
-   * environment or the 30 s default, so a malformed value cannot cause a
-   * keep-alive storm.
+   * 30 s default, so a malformed value cannot cause a keep-alive storm.
+   * The environment override is resolved once, upstream, by the exec
+   * config — there is exactly one place that parses it.
    */
   keepAliveIntervalMs?: number;
 }
@@ -84,10 +78,7 @@ export function startExecSupervision(
   session: SupervisedExecSession,
   deps: ExecSupervisionDeps,
 ): () => void {
-  const intervalMs =
-    toPositiveInteger(deps.keepAliveIntervalMs) ??
-    ENV_KEEP_ALIVE_INTERVAL_PARSED ??
-    DEFAULT_KEEP_ALIVE_INTERVAL_MS;
+  const intervalMs = toPositiveInteger(deps.keepAliveIntervalMs) ?? DEFAULT_KEEP_ALIVE_INTERVAL_MS;
 
   let closed = false;
   let reResolveChain: Promise<void> = Promise.resolve();

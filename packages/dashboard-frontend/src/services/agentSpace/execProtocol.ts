@@ -23,7 +23,13 @@ import { dashboardBackendPrefix } from '@/services/backend-client/const';
  * error state.
  */
 
-/** The WebSocket subprotocol negotiated with the exec endpoint. */
+/**
+ * The WebSocket subprotocol negotiated with the exec endpoint. Only the
+ * NAME is the Kubernetes channel protocol's — it matches the subprotocol
+ * the cluster-side pods/exec plumbing negotiates, pinning this socket to
+ * the exec purpose. The frames are NOT the Kubernetes binary channel wire
+ * format: this client speaks the JSON envelopes defined below.
+ */
 export const EXEC_SUBPROTOCOL = 'v4.channel.k8s.io';
 
 /** The command to run inside the agent sandbox. */
@@ -39,6 +45,7 @@ export const EXEC_DENIAL_CODES = [
   'unauthenticated',
   'origin-rejected',
   'subprotocol-rejected',
+  'agent-sandbox-disabled',
   'invalid-request',
   'client-target-refused',
   'still-provisioning',

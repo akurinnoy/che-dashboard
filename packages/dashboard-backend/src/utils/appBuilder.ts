@@ -22,6 +22,12 @@ export async function setup(options?: {
   process.env = Object.assign(
     {
       CHE_HOST: 'localhost',
+      // App-level tests build the whole app, including the exec route; the
+      // mock exec wiring refuses to run outside a local run unless this
+      // override is set, so the test environment opts in explicitly —
+      // a jest run is exactly the "isolated test deployment" the override
+      // exists for.
+      AGENT_SANDBOX_EXEC_ALLOW_MOCK: 'true',
     },
     options?.env,
   );

@@ -11,10 +11,13 @@
  */
 
 /**
- * The WebSocket subprotocol of the exec channel. It is the standard
- * Kubernetes channel protocol: the binary frames of the upgraded
- * connection carry one channel per stream, so a text frame prefixed with
- * a channel byte maps onto stdin, stdout, and stderr.
+ * The WebSocket subprotocol of the exec channel. Only the NAME is the
+ * Kubernetes channel protocol's: it matches the subprotocol the
+ * cluster-side pods/exec plumbing negotiates, so this route is pinned to
+ * the exec purpose and cannot be confused with a generic WebSocket route.
+ * The frames themselves are NOT the Kubernetes binary channel wire
+ * format — this relay speaks the JSON envelopes defined below, and the
+ * real pods/exec client translates them at the swap point.
  */
 export const EXEC_SUBPROTOCOL = 'v4.channel.k8s.io';
 
@@ -27,6 +30,7 @@ export const EXEC_DENIAL = {
   UNAUTHENTICATED: 'unauthenticated',
   ORIGIN_REJECTED: 'origin-rejected',
   SUBPROTOCOL_REJECTED: 'subprotocol-rejected',
+  AGENT_SANDBOX_DISABLED: 'agent-sandbox-disabled',
   INVALID_REQUEST: 'invalid-request',
   CLIENT_TARGET_REFUSED: 'client-target-refused',
   STILL_PROVISIONING: 'still-provisioning',
@@ -35,6 +39,9 @@ export const EXEC_DENIAL = {
   SANDBOX_STOPPED: 'sandbox-stopped',
   SUPERVISOR_TARGET_REFUSED: 'supervisor-target-refused',
   LABEL_MISMATCH_REFUSED: 'label-mismatch-refused',
+  // Reserved for the exec admission webhook answering unavailable (a
+  // 503): the mocked relay never produces it yet. Wire it together with
+  // the real webhook call at the swap point.
   EXEC_WEBHOOK_UNAVAILABLE: 'exec-webhook-unavailable',
   SESSION_LIMIT_REACHED: 'session-limit-reached',
   IDLE_TIMEOUT: 'idle-timeout',
