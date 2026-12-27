@@ -22,7 +22,7 @@ const POD_NAME_MAX_LENGTH = 253;
 const POD_NAME_SEGMENT_MAX_LENGTH = 63;
 const POD_NAME_SEGMENT_PATTERN = /^[a-z0-9](?:[-a-z0-9]*[a-z0-9])?$/;
 
-function isValidPodName(podName: string): boolean {
+export function isValidPodName(podName: string): boolean {
   if (podName.length > POD_NAME_MAX_LENGTH) {
     return false;
   }
