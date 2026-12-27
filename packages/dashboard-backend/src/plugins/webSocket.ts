@@ -18,6 +18,13 @@ import { EXEC_SUBPROTOCOL } from '@/services/agentSandbox/exec/execProtocol';
 export async function registerWebSocket(server: FastifyInstance): Promise<void> {
   await server.register(fastifyWebsocket, {
     options: {
+      // Frame bound for every WebSocket route: 64 KiB per message. ws
+      // closes a connection whose frame exceeds the bound (1009), so a
+      // hostile or broken client cannot buffer unbounded data. The exec
+      // channel's frames are JSON envelopes of keystrokes and output
+      // slices far below this; the object-watch channel's DevWorkspace
+      // payloads sit far below it too.
+      maxPayload: 64 * 1024,
       // Subprotocol selection happens here, at the plugin level: the
       // installed @fastify/websocket supports no per-route WebSocket
       // server options. The exec channel's protocol is selected whenever

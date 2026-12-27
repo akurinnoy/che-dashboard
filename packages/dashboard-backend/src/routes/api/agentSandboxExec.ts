@@ -49,6 +49,24 @@ import {
 import { isDns1123Label } from '@/services/agentSandbox/validation';
 import { logger } from '@/utils/logger';
 
+/**
+ * The only query parameters an exec upgrade may carry. Anything else —
+ * a `pod`, a `pod-name`, any future-looking variant — is refused, so a
+ * client can never smuggle a hint about the exec target.
+ */
+const ALLOWED_QUERY_PARAMS = new Set(['namespace', 'sandboxName', 'command']);
+
+/** The largest terminal dimension a resize frame may carry. */
+const TERMINAL_DIMENSION_MAX = 1024;
+
+/**
+ * The largest `data` a single input frame may carry. The WebSocket
+ * server already bounds the whole frame (see the plugin registration);
+ * this second layer keeps a handler-level bound even if that one is
+ * relaxed, and drops oversized frames without tearing the session down.
+ */
+const MAX_INPUT_FRAME_DATA_BYTES = 64 * 1024;
+
 /** The caller and the sandbox an exec connection asks to attach to. */
 export interface AgentSandboxExecRequest {
   callerId: string;
@@ -234,14 +252,18 @@ export function createAgentSandboxExecHandler(
       }
 
       // The query names a sandbox, never a pod or container: the target is
-      // chosen by the server-side resolution only.
+      // chosen by the server-side resolution only. Every parameter outside
+      // the allowlist is refused — not just the obvious `pod` and
+      // `container` spellings — so no variant can smuggle a target hint.
       const query = readQuery(request);
-      if ('pod' in query || 'container' in query) {
-        deny(
-          EXEC_DENIAL.CLIENT_TARGET_REFUSED,
-          'The exec target is chosen by the server; a client-named pod or container is never used.',
-        );
-        return;
+      for (const key of Object.keys(query)) {
+        if (!ALLOWED_QUERY_PARAMS.has(key)) {
+          deny(
+            EXEC_DENIAL.CLIENT_TARGET_REFUSED,
+            'The exec request may carry only the namespace, sandbox, and command parameters; the exec target is chosen by the server.',
+          );
+          return;
+        }
       }
       const namespace = readStringParam(query, 'namespace');
       const sandboxName = readStringParam(query, 'sandboxName');
@@ -409,7 +431,11 @@ function parseClientFrame(data: WebSocket.Data): ExecClientFrame | undefined {
   return isExecClientFrame(parsed) ? parsed : undefined;
 }
 
-/** Narrows an unknown value to a well-formed client frame. */
+/**
+ * Narrows an unknown value to a well-formed client frame. Malformed frames
+ * are dropped by the caller: a frame the protocol does not define — or one
+ * whose payload exceeds the bounds above — has no effect on the session.
+ */
 function isExecClientFrame(value: unknown): value is ExecClientFrame {
   if (typeof value !== 'object' || value === null) {
     return false;
@@ -417,14 +443,28 @@ function isExecClientFrame(value: unknown): value is ExecClientFrame {
   const record = value as { op?: unknown; data?: unknown; cols?: unknown; rows?: unknown };
   switch (record.op) {
     case 'input':
-      return typeof record.data === 'string';
+      return typeof record.data === 'string' && record.data.length <= MAX_INPUT_FRAME_DATA_BYTES;
     case 'resize':
-      return typeof record.cols === 'number' && typeof record.rows === 'number';
+      return isTerminalDimension(record.cols) && isTerminalDimension(record.rows);
     case 'close':
       return true;
     default:
       return false;
   }
+}
+
+/**
+ * Whether a value is a terminal dimension a resize frame may carry: a
+ * finite positive integer within the bound. Zero, negatives, fractions,
+ * and infinities are never a terminal size.
+ */
+function isTerminalDimension(value: unknown): boolean {
+  return (
+    typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value > 0 &&
+    value <= TERMINAL_DIMENSION_MAX
+  );
 }
 
 /** The client-facing message of a teardown the server initiated. */

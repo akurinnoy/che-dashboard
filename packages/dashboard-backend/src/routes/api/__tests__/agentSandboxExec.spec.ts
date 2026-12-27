@@ -375,6 +375,24 @@ describe('Agent sandbox exec route handler', () => {
     },
   );
 
+  test.each([['podName'], ['pod-name'], ['extra']])(
+    'refuses any unknown %s query parameter with client-target-refused',
+    async (param: string) => {
+      const harness = buildHarness();
+      const socket = buildSocket();
+
+      harness.handler(
+        socket as unknown as WebSocket,
+        buildRequest({ query: { [param]: 'some-value' } }),
+      );
+      await flushPromises();
+
+      expect(sentDenial(socket)?.code).toBe(EXEC_DENIAL.CLIENT_TARGET_REFUSED);
+      expect(socket.close).toHaveBeenCalledWith(1008);
+      expect(harness.getDevWorkspace).not.toHaveBeenCalled();
+    },
+  );
+
   test.each([
     ['an unknown command', { command: 'vi' }],
     ['a missing command', { command: '' }],
@@ -668,6 +686,67 @@ describe('Agent sandbox exec route handler', () => {
     // Silence, and only silence, times the session out.
     await jest.advanceTimersByTimeAsync(IDLE_TIMEOUT_MS);
     expect(sentDenial(socket)?.code).toBe(EXEC_DENIAL.IDLE_TIMEOUT);
+  });
+
+  test.each([
+    ['zero columns', { op: 'resize', cols: 0, rows: 40 }],
+    ['negative rows', { op: 'resize', cols: 120, rows: -1 }],
+    ['fractional columns', { op: 'resize', cols: 120.5, rows: 40 }],
+    ['oversized columns', { op: 'resize', cols: 5000, rows: 40 }],
+  ])('drops a resize frame with %s instead of forwarding it', async (_label, frame) => {
+    const harness = buildHarness();
+    setupHappyPath(harness.getDevWorkspace, harness.getPod);
+    const socket = buildSocket();
+
+    harness.handler(socket as unknown as WebSocket, buildRequest());
+    await flushPromises();
+    const session = harness.startExec.mock.results[0].value;
+    const resizeSpy = jest.spyOn(session, 'resize');
+
+    socket.emit('message', JSON.stringify(frame));
+
+    expect(resizeSpy).not.toHaveBeenCalled();
+    // The session itself stays alive: a malformed frame is dropped, not
+    // punished with a teardown.
+    expect(sentDenial(socket)).toBeUndefined();
+    expect(harness.deps.registry.countForUser(CALLER_ID)).toBe(1);
+  });
+
+  test('drops a resize frame whose rows overflow to infinity instead of forwarding it', async () => {
+    const harness = buildHarness();
+    setupHappyPath(harness.getDevWorkspace, harness.getPod);
+    const socket = buildSocket();
+
+    harness.handler(socket as unknown as WebSocket, buildRequest());
+    await flushPromises();
+    const session = harness.startExec.mock.results[0].value;
+    const resizeSpy = jest.spyOn(session, 'resize');
+
+    // Sent as raw JSON text: a JS number literal this large loses
+    // precision, and only the JSON parser produces the Infinity that the
+    // dimension guard must reject.
+    socket.emit('message', '{"op":"resize","cols":120,"rows":1e400}');
+
+    expect(resizeSpy).not.toHaveBeenCalled();
+    expect(sentDenial(socket)).toBeUndefined();
+    expect(harness.deps.registry.countForUser(CALLER_ID)).toBe(1);
+  });
+
+  test('drops an input frame whose data exceeds the input cap instead of forwarding it', async () => {
+    const harness = buildHarness();
+    setupHappyPath(harness.getDevWorkspace, harness.getPod);
+    const socket = buildSocket();
+
+    harness.handler(socket as unknown as WebSocket, buildRequest());
+    await flushPromises();
+    const writeSpy = jest.spyOn(harness.startExec.mock.results[0].value, 'write');
+
+    const oversized = JSON.stringify({ op: 'input', data: 'x'.repeat(200 * 1024) });
+    socket.emit('message', oversized);
+
+    expect(writeSpy).not.toHaveBeenCalled();
+    expect(sentDenial(socket)).toBeUndefined();
+    expect(harness.deps.registry.countForUser(CALLER_ID)).toBe(1);
   });
 
   test('logs connect, disconnect and denial with the audit fields and no terminal payload', async () => {

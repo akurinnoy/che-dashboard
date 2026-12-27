@@ -115,4 +115,12 @@ describe('registerWebSocket subprotocol negotiation', () => {
     expect(response.statusLine).toContain('101');
     expect(response.headers['sec-websocket-protocol']).toBeUndefined();
   });
+
+  test('bounds every frame to 64 KiB at the WebSocket server level', () => {
+    // ws closes a connection whose frame exceeds the bound (1009), so a
+    // hostile or broken client cannot buffer unbounded data. The bound
+    // applies to every WebSocket route; the object-watch channel's
+    // DevWorkspace payloads sit far below it.
+    expect(server.websocketServer.options.maxPayload).toBe(64 * 1024);
+  });
 });
