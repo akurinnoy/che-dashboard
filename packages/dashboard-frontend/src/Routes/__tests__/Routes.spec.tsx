@@ -47,7 +47,7 @@ jest.mock('@/containers/Workspaces/Loader', () => {
     return <span>Loader</span>;
   };
 });
-jest.mock('@/pages/UserPreferences', () => {
+jest.mock('@/pages/Workspaces/UserPreferences', () => {
   return function UserPreferences() {
     return <span>User Preferences</span>;
   };
