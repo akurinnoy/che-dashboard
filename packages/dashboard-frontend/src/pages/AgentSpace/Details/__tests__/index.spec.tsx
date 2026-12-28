@@ -350,7 +350,7 @@ describe('AgentSpaceDetails', () => {
     expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
   });
 
-  it('should disable the action buttons until the sandbox is loaded and enable them after', async () => {
+  it('should disable the action buttons until the sandbox is loaded and gate them on the status after', async () => {
     let resolveFetch: (devworkspace: devfileApi.DevWorkspace) => void = () => undefined;
     jest.mocked(getAgentSandbox).mockReturnValue(
       new Promise<devfileApi.DevWorkspace>(resolve => {
@@ -371,10 +371,40 @@ describe('AgentSpaceDetails', () => {
     await waitFor(() =>
       expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running'),
     );
-    expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Stop' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Delete' })).toBeEnabled();
   });
+
+  it.each([
+    ['Stopped', buildStoppedDevWorkspace, true, false],
+    ['Failed', buildFailedDevWorkspace, true, false],
+    ['Starting', buildEmptySandboxDevWorkspace, false, true],
+    ['Running', buildDevWorkspace, false, true],
+  ])(
+    'should gate the header actions on the %s status',
+    async (_label, buildFixture, startEnabled, stopEnabled) => {
+      jest.mocked(getAgentSandbox).mockResolvedValue(buildFixture());
+
+      renderComponent(true);
+
+      await waitFor(() =>
+        expect(screen.getByTestId('agent-details-status-badge')).toBeInTheDocument(),
+      );
+
+      if (startEnabled) {
+        expect(screen.getByTestId('agent-details-start-button')).toBeEnabled();
+      } else {
+        expect(screen.getByTestId('agent-details-start-button')).toBeDisabled();
+      }
+      if (stopEnabled) {
+        expect(screen.getByTestId('agent-details-stop-button')).toBeEnabled();
+      } else {
+        expect(screen.getByTestId('agent-details-stop-button')).toBeDisabled();
+      }
+      expect(screen.getByTestId('agent-details-delete-button')).toBeEnabled();
+    },
+  );
 
   it('should ignore the fetch result when the watch already delivered an update', async () => {
     let resolveFetch: (devworkspace: devfileApi.DevWorkspace) => void = () => undefined;

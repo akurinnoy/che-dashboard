@@ -49,6 +49,16 @@ export function getStatusLabelProps(status: AgentStatus): Pick<LabelProps, 'stat
   }
 }
 
+/** A stopped or failed agent can be started; a starting or running one cannot. */
+export function canStartAgent(status: AgentStatus): boolean {
+  return status === 'Stopped' || status === 'Failed';
+}
+
+/** A starting or running agent can be stopped; a stopped or failed one cannot. */
+export function canStopAgent(status: AgentStatus): boolean {
+  return status === 'Starting' || status === 'Running';
+}
+
 /**
  * Reads the git repository URL the agent was created from — the origin
  * remote of the first template project, mirroring how the backend builder
@@ -89,11 +99,22 @@ function getAge(devworkspace: devfileApi.DevWorkspace): string {
  * open behavior through the action callbacks.
  */
 const AgentsTable: React.FunctionComponent<Props> = ({ devworkspaces, actions }) => {
-  const buildActionItems = (devworkspace: devfileApi.DevWorkspace): IAction[] => [
-    { title: 'Start', onClick: () => actions.onStart(devworkspace) },
-    { title: 'Stop', onClick: () => actions.onStop(devworkspace) },
-    { title: 'Delete', onClick: () => actions.onDelete(devworkspace) },
-  ];
+  const buildActionItems = (devworkspace: devfileApi.DevWorkspace): IAction[] => {
+    const { status } = getAgentStatus(devworkspace, undefined);
+    return [
+      {
+        title: 'Start',
+        isDisabled: !canStartAgent(status),
+        onClick: () => actions.onStart(devworkspace),
+      },
+      {
+        title: 'Stop',
+        isDisabled: !canStopAgent(status),
+        onClick: () => actions.onStop(devworkspace),
+      },
+      { title: 'Delete', onClick: () => actions.onDelete(devworkspace) },
+    ];
+  };
 
   return (
     <Table aria-label="Agents" variant="compact">

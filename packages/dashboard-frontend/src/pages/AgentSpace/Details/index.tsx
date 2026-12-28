@@ -34,6 +34,8 @@ import { NavigateFunction } from 'react-router-dom';
 import AgentActionModals from '@/components/AgentSpace/AgentActionModals';
 import AgentEvents from '@/components/AgentSpace/AgentEvents';
 import {
+  canStartAgent,
+  canStopAgent,
   EMPTY_VALUE,
   getProviderName,
   getRepositoryUrl,
@@ -355,20 +357,23 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
           ) : null}
           <div>
             <Button
+              data-testid="agent-details-start-button"
               variant="secondary"
-              isDisabled={!devworkspace}
+              isDisabled={!devworkspace || !canStartAgent(status.status)}
               onClick={() => this.requestAction('start')}
             >
               Start
             </Button>{' '}
             <Button
+              data-testid="agent-details-stop-button"
               variant="secondary"
-              isDisabled={!devworkspace}
+              isDisabled={!devworkspace || !canStopAgent(status.status)}
               onClick={() => this.requestAction('stop')}
             >
               Stop
             </Button>{' '}
             <Button
+              data-testid="agent-details-delete-button"
               variant="danger"
               isDisabled={!devworkspace}
               onClick={() => this.requestDelete()}

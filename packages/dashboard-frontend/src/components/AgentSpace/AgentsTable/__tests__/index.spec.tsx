@@ -13,7 +13,11 @@
 import { AGENT_SANDBOX_PROVIDER_ATTRIBUTE } from '@eclipse-che/common';
 import React from 'react';
 
-import AgentsTable, { AgentsTableRowActions } from '@/components/AgentSpace/AgentsTable';
+import AgentsTable, {
+  AgentsTableRowActions,
+  canStartAgent,
+  canStopAgent,
+} from '@/components/AgentSpace/AgentsTable';
 import getComponentRenderer, {
   fireEvent,
   screen,
@@ -50,6 +54,20 @@ describe('AgentsTable', () => {
 
   afterEach(() => {
     jest.clearAllMocks();
+  });
+
+  test('allows starting exactly a stopped or failed agent', () => {
+    expect(canStartAgent('Stopped')).toBe(true);
+    expect(canStartAgent('Failed')).toBe(true);
+    expect(canStartAgent('Starting')).toBe(false);
+    expect(canStartAgent('Running')).toBe(false);
+  });
+
+  test('allows stopping exactly a starting or running agent', () => {
+    expect(canStopAgent('Starting')).toBe(true);
+    expect(canStopAgent('Running')).toBe(true);
+    expect(canStopAgent('Stopped')).toBe(false);
+    expect(canStopAgent('Failed')).toBe(false);
   });
 
   test('renders the column headers in order without an Open column', () => {
@@ -153,10 +171,9 @@ describe('AgentsTable', () => {
     const items = screen.getAllByRole('menuitem');
     expect(items.map(item => item.textContent)).toEqual(['Start', 'Stop', 'Delete']);
 
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Start' }));
-    expect(mockOnStart).toHaveBeenCalledWith(runningAgent);
-
-    fireEvent.click(runningKebab());
+    // the running agent can only be stopped or deleted: its Start item is
+    // gated off, so Start is clicked on the stopped agent's kebab below.
+    // The menu is still open here, so Stop is clicked without reopening it.
     fireEvent.click(screen.getByRole('menuitem', { name: 'Stop' }));
     expect(mockOnStop).toHaveBeenCalledWith(runningAgent);
 
@@ -169,8 +186,40 @@ describe('AgentsTable', () => {
         name: 'Actions for agent-empty',
       });
     fireEvent.click(stoppedKebab());
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Start' }));
+    expect(mockOnStart).toHaveBeenCalledWith(stoppedAgent);
+
+    fireEvent.click(stoppedKebab());
     fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
     expect(mockOnDelete).toHaveBeenCalledWith(stoppedAgent);
+  });
+
+  test('disables Start and keeps Stop and Delete available for a running agent in the kebab', () => {
+    renderComponent();
+
+    const runningKebab = () =>
+      within(screen.getByRole('row', { name: /agent-git/ })).getByRole('button', {
+        name: 'Actions for agent-git',
+      });
+    fireEvent.click(runningKebab());
+
+    expect(screen.getByRole('menuitem', { name: 'Start' })).toBeDisabled();
+    expect(screen.getByRole('menuitem', { name: 'Stop' })).toBeEnabled();
+    expect(screen.getByRole('menuitem', { name: 'Delete' })).toBeEnabled();
+  });
+
+  test('keeps Start and Delete available and disables Stop for a stopped agent in the kebab', () => {
+    renderComponent();
+
+    const stoppedKebab = () =>
+      within(screen.getByRole('row', { name: /agent-empty/ })).getByRole('button', {
+        name: 'Actions for agent-empty',
+      });
+    fireEvent.click(stoppedKebab());
+
+    expect(screen.getByRole('menuitem', { name: 'Start' })).toBeEnabled();
+    expect(screen.getByRole('menuitem', { name: 'Stop' })).toBeDisabled();
+    expect(screen.getByRole('menuitem', { name: 'Delete' })).toBeEnabled();
   });
 });
 
