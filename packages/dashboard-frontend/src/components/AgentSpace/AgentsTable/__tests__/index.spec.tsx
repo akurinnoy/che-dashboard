@@ -54,6 +54,7 @@ describe('AgentsTable', () => {
 
   afterEach(() => {
     jest.clearAllMocks();
+    jest.useRealTimers();
   });
 
   test('allows starting exactly a stopped or failed agent', () => {
@@ -132,6 +133,10 @@ describe('AgentsTable', () => {
   });
 
   test('renders the repository, harness, and age of every agent', () => {
+    // the clock is pinned so the relative age windows are deterministic
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-12-28T12:00:00Z'));
+
     renderComponent();
 
     const runningRow = screen.getByRole('row', { name: /agent-git/ });
@@ -139,8 +144,14 @@ describe('AgentsTable', () => {
       within(runningRow).getByText('https://git.example.com/agent/repo.git'),
     ).toBeInTheDocument();
     expect(within(runningRow).getByText('OpenCode')).toBeInTheDocument();
-    expect(within(runningRow).getByText('2026-12-27T10:00:00.000Z')).toBeInTheDocument();
-    expect(getFormattedDate).toHaveBeenCalledWith(new Date('2026-12-27T10:00:00.000Z').getTime());
+    // a day-old agent renders its relative age: 26 hours fall in the days window
+    expect(within(runningRow).getByText('1 day ago')).toBeInTheDocument();
+
+    // an agent older than the relative window of the agents list falls back
+    // to the shared absolute formatter
+    const oldRow = screen.getByRole('row', { name: /agent-stopped-after-failure/ });
+    expect(within(oldRow).getByText('2026-12-15T09:30:00.000Z')).toBeInTheDocument();
+    expect(getFormattedDate).toHaveBeenCalledWith(new Date('2026-12-15T09:30:00.000Z').getTime());
 
     // an empty /sandbox agent carries no repository, provider, or creation
     // timestamp
@@ -148,11 +159,25 @@ describe('AgentsTable', () => {
     expect(within(stoppedRow).getAllByText('—')).toHaveLength(3);
 
     // an unparsable creation timestamp falls back to the empty value instead
-    // of reaching the formatter: only the two parsable timestamps reach it
+    // of reaching the formatter: only the absolute-age agent reaches it
     const startingRow = screen.getByRole('row', { name: /agent-starting/ });
     expect(within(startingRow).getByText('—')).toBeInTheDocument();
-    expect(getFormattedDate).toHaveBeenCalledTimes(2);
+    expect(getFormattedDate).toHaveBeenCalledTimes(1);
     expect(getFormattedDate).not.toHaveBeenCalledWith(NaN);
+  });
+
+  test('renders a relative age for a recently created agent', () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-12-28T12:00:00Z'));
+    runningAgent = {
+      ...runningAgent,
+      metadata: { ...runningAgent.metadata, creationTimestamp: new Date('2026-12-28T08:00:00Z') },
+    };
+
+    renderComponent();
+
+    const runningRow = screen.getByRole('row', { name: /agent-git/ });
+    expect(within(runningRow).getByText('4 hours ago')).toBeInTheDocument();
   });
 
   test('renders exactly the Start, Stop, Delete kebab actions per row', () => {
@@ -358,7 +383,7 @@ function buildStoppedAfterFailureAgent(): devfileApi.DevWorkspace {
       name: 'agent-stopped-after-failure',
       namespace: 'user-che',
       uid: 'uid-agent-stopped-after-failure',
-      creationTimestamp: new Date('2026-12-26T09:30:00.000Z'),
+      creationTimestamp: new Date('2026-12-15T09:30:00.000Z'),
     },
     spec: {
       started: false,

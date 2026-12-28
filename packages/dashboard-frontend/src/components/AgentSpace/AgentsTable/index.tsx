@@ -16,9 +16,9 @@ import { EllipsisVIcon } from '@patternfly/react-icons';
 import { ActionsColumn, IAction, Table, Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table';
 import React from 'react';
 
+import { formatAgentAge } from '@/components/AgentSpace/AgentsTable/age';
 import { AgentStatus, getAgentStatus } from '@/services/agentSpace/status';
 import devfileApi from '@/services/devfileApi';
-import { getFormattedDate } from '@/services/helpers/dates';
 
 export interface AgentsTableRowActions {
   onStart: (devworkspace: devfileApi.DevWorkspace) => void;
@@ -89,7 +89,7 @@ function getAge(devworkspace: devfileApi.DevWorkspace): string {
   if (Number.isNaN(createdMs)) {
     return EMPTY_VALUE;
   }
-  return getFormattedDate(createdMs);
+  return formatAgentAge(createdMs);
 }
 
 /**

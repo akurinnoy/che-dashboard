@@ -52,5 +52,12 @@ describe('dates', () => {
       expect(formatDistanceToNow).not.toHaveBeenCalled();
       expect(format).toHaveBeenCalled();
     });
+
+    it('should be unchanged for existing consumers: a four-hour-old date is not rendered as a relative age', () => {
+      // The agents list renders its own relative ages; the shared helper
+      // keeps its within-one-hour relative window so no other consumer
+      // changes behavior.
+      expect(getFormattedDate(Date.now() - 4 * 3_600_000)).not.toBe('4 hours ago');
+    });
   });
 });
