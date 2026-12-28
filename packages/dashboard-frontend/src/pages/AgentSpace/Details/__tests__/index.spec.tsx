@@ -250,7 +250,7 @@ describe('AgentSpaceDetails', () => {
     // a starting agent renders the creating-sandbox panel instead of the
     // overview, so the dash fallback is exercised on a stopped sandbox
     jest.mocked(getAgentSandbox).mockResolvedValue({
-      ...buildEmptySandboxDevWorkspace(),
+      ...buildStartingDevWorkspace(),
       spec: { started: false, template: { components: [] } },
     } as devfileApi.DevWorkspace);
 
@@ -269,8 +269,25 @@ describe('AgentSpaceDetails', () => {
     }
   });
 
+  it('should keep the events tab content while the agent is starting', async () => {
+    jest.mocked(getAgentSandbox).mockResolvedValue(buildStartingDevWorkspace());
+
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Starting'),
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Events' }));
+
+    const eventsPanel = screen.getByRole('tabpanel', { name: 'Events' });
+    await waitFor(() =>
+      expect(within(eventsPanel).getByText('The agent sandbox started.')).toBeInTheDocument(),
+    );
+  });
+
   it('should show the creating-sandbox panel while the agent is starting', async () => {
-    jest.mocked(getAgentSandbox).mockResolvedValue(buildEmptySandboxDevWorkspace());
+    jest.mocked(getAgentSandbox).mockResolvedValue(buildStartingDevWorkspace());
 
     renderComponent(true);
 
@@ -461,7 +478,7 @@ describe('AgentSpaceDetails', () => {
   it.each([
     ['Stopped', buildStoppedDevWorkspace, true, false],
     ['Failed', buildFailedDevWorkspace, true, false],
-    ['Starting', buildEmptySandboxDevWorkspace, false, true],
+    ['Starting', buildStartingDevWorkspace, false, true],
     ['Running', buildDevWorkspace, false, true],
   ])(
     'should gate the header actions on the %s status',
@@ -897,7 +914,7 @@ describe('AgentSpaceDetails', () => {
     } as devfileApi.DevWorkspace;
   }
 
-  function buildEmptySandboxDevWorkspace(): devfileApi.DevWorkspace {
+  function buildStartingDevWorkspace(): devfileApi.DevWorkspace {
     return {
       apiVersion: 'workspace.devfile.io/v1alpha2',
       kind: 'DevWorkspace',

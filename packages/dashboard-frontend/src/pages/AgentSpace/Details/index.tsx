@@ -80,6 +80,9 @@ type AgentDetailsTab = 'overview' | 'events' | 'agent' | 'terminal';
  */
 export const DEFAULT_POLICY = 'Default (not configurable)';
 
+// The order matches the approved design (Agent first), but the default
+// tab stays 'overview' regardless of the order: a plain visit must never
+// auto-open an exec session on the Agent or Terminal tab.
 const AGENT_DETAILS_TABS: AgentDetailsTab[] = ['agent', 'overview', 'events', 'terminal'];
 
 const AGENT_DETAILS_TAB_TITLES: Record<AgentDetailsTab, string> = {
@@ -437,7 +440,9 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
   }
 
   private renderTabContent(tab: AgentDetailsTab, status: AgentStatus): React.ReactNode {
-    if (status === 'Starting') {
+    if (status === 'Starting' && tab !== 'events') {
+      // the events tab keeps its real content while starting: the user
+      // watching a provisioning sandbox needs the event timeline most
       return tab === this.state.activeTabKey ? this.renderStartingPanel() : null;
     }
     switch (tab) {
@@ -509,8 +514,9 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
   private renderStartingPanel(): React.ReactElement {
     const sandboxName = this.state.devworkspace?.metadata.name ?? this.props.agentName;
     return (
-      <div data-testid="agent-starting-panel">
-        <Spinner size="lg" aria-label="Creating OpenShell sandbox" />
+      <div data-testid="agent-starting-panel" role="status">
+        {/* decorative next to the visible heading below */}
+        <Spinner size="lg" aria-hidden="true" />
         <Title headingLevel="h2" data-testid="agent-starting-headline">
           Creating OpenShell sandbox
         </Title>
