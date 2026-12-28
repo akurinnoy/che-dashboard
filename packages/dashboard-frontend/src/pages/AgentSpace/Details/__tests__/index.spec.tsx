@@ -22,7 +22,7 @@ import React from 'react';
 import { Provider } from 'react-redux';
 import { NavigateFunction } from 'react-router-dom';
 
-import AgentSpaceDetails from '@/pages/AgentSpace/Details';
+import AgentSpaceDetails, { DEFAULT_POLICY } from '@/pages/AgentSpace/Details';
 import { ROUTE } from '@/Routes';
 import { subscribeAgentSandboxWatch } from '@/services/agentSpace/agentSandboxWatch';
 import {
@@ -229,9 +229,21 @@ describe('AgentSpaceDetails', () => {
     const overviewTab = screen.getByRole('tabpanel', { name: 'Overview' });
     expect(within(overviewTab).getAllByText(agentName)).toHaveLength(1);
     expect(screen.getByText(image)).toBeInTheDocument();
-    expect(screen.getByText('Default')).toBeInTheDocument();
+    expect(screen.getByText('Default (not configurable)')).toBeInTheDocument();
     expect(screen.getByText(/admin-owned/)).toBeInTheDocument();
     expect(screen.getByText(expectedCreationTime)).toBeInTheDocument();
+  });
+
+  it('should render the honest policy value from the exported constant', async () => {
+    renderComponent(true);
+
+    await waitFor(() => expect(screen.getByText('Policy')).toBeInTheDocument());
+
+    expect(DEFAULT_POLICY).toBe('Default (not configurable)');
+    expect(screen.getByTestId('agent-policy-value')).toHaveTextContent(
+      'Default (not configurable)',
+    );
+    expect(screen.getByText(/admin-owned/)).toBeInTheDocument();
   });
 
   it('should render the fallback dash for a missing overview value', async () => {

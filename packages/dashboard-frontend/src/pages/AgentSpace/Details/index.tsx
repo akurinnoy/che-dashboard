@@ -72,6 +72,14 @@ type PendingAction = 'start' | 'stop';
 /** The tabs of the agent details page; the order is the tab order. */
 type AgentDetailsTab = 'overview' | 'events' | 'agent' | 'terminal';
 
+/**
+ * The Policy value the details page renders. There is no backing read: the
+ * real OpenShell policy binding is deferred together with the harness
+ * provider source — see the MVP contract note in
+ * packages/dashboard-frontend/src/services/agentSpace/catalog.ts.
+ */
+export const DEFAULT_POLICY = 'Default (not configurable)';
+
 const AGENT_DETAILS_TABS: AgentDetailsTab[] = ['agent', 'overview', 'events', 'terminal'];
 
 const AGENT_DETAILS_TAB_TITLES: Record<AgentDetailsTab, string> = {
@@ -542,8 +550,8 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
         </DescriptionListGroup>
         <DescriptionListGroup>
           <DescriptionListTerm>Policy</DescriptionListTerm>
-          <DescriptionListDescription>
-            Default
+          <DescriptionListDescription data-testid="agent-policy-value">
+            {DEFAULT_POLICY}
             <Content component="small" data-testid="agent-policy-note">
               The policy is admin-owned and cannot be edited here.
             </Content>
