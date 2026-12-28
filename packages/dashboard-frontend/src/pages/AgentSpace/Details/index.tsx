@@ -51,7 +51,6 @@ import {
   EMPTY_VALUE,
   getAgentStatus,
   getHarnessDisplayName,
-  getProviderName,
 } from '@/services/agentSpace/status';
 import {
   deleteAgentSandbox,
