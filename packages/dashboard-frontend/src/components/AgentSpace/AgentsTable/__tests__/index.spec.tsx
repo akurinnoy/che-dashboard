@@ -246,6 +246,41 @@ describe('AgentsTable', () => {
     expect(screen.getByRole('menuitem', { name: 'Stop' })).toBeDisabled();
     expect(screen.getByRole('menuitem', { name: 'Delete' })).toBeEnabled();
   });
+
+  test('maps the raw provider attribute to the harness display label', () => {
+    renderComponent();
+
+    const runningRow = screen.getByRole('row', { name: /agent-git/ });
+    expect(within(runningRow).getByText('OpenCode')).toBeInTheDocument();
+    expect(within(runningRow).queryByText('opencode')).toBeNull();
+  });
+
+  test('renders an unknown provider verbatim in the harness cell', () => {
+    runningAgent = {
+      ...runningAgent,
+      spec: {
+        ...runningAgent.spec,
+        template: {
+          ...runningAgent.spec.template,
+          attributes: { [AGENT_SANDBOX_PROVIDER_ATTRIBUTE]: 'some-unknown-provider' },
+        },
+      },
+    } as devfileApi.DevWorkspace;
+
+    renderComponent();
+
+    const runningRow = screen.getByRole('row', { name: /agent-git/ });
+    expect(within(runningRow).getByText('some-unknown-provider')).toBeInTheDocument();
+  });
+
+  test('widens the Repository column', () => {
+    renderComponent();
+
+    const repositoryHeader = screen.getByText('Repository').closest('th');
+    expect(repositoryHeader).toBeTruthy();
+    // PatternFly carries the Th width prop as a modifier class, not a style
+    expect(repositoryHeader?.className).toContain('pf-m-width-25');
+  });
 });
 
 function getComponent(): React.ReactElement {
@@ -286,7 +321,7 @@ function buildRunningAgent(): devfileApi.DevWorkspace {
       started: true,
       template: {
         attributes: {
-          [AGENT_SANDBOX_PROVIDER_ATTRIBUTE]: 'OpenCode',
+          [AGENT_SANDBOX_PROVIDER_ATTRIBUTE]: 'opencode',
         },
         components: [],
         projects: [
@@ -360,7 +395,7 @@ function buildStartingAgent(): devfileApi.DevWorkspace {
       started: true,
       template: {
         attributes: {
-          [AGENT_SANDBOX_PROVIDER_ATTRIBUTE]: 'OpenCode',
+          [AGENT_SANDBOX_PROVIDER_ATTRIBUTE]: 'opencode',
         },
         components: [],
         projects: [

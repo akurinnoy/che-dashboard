@@ -17,6 +17,7 @@ import { ActionsColumn, IAction, Table, Tbody, Td, Th, Thead, Tr } from '@patter
 import React from 'react';
 
 import { formatAgentAge } from '@/components/AgentSpace/AgentsTable/age';
+import { AGENT_HARNESSES } from '@/services/agentSpace/catalog';
 import { AgentStatus, getAgentStatus } from '@/services/agentSpace/status';
 import devfileApi from '@/services/devfileApi';
 
@@ -80,6 +81,22 @@ export function getProviderName(devworkspace: devfileApi.DevWorkspace): string {
   return typeof provider === 'string' && provider !== '' ? provider : EMPTY_VALUE;
 }
 
+/**
+ * Maps the raw provider attribute of a DevWorkspace to the catalog's harness
+ * display label (e.g. `opencode` renders as `OpenCode`). An unknown provider
+ * renders verbatim and a missing attribute as an empty value.
+ */
+export function getHarnessDisplayName(devworkspace: devfileApi.DevWorkspace): string {
+  const provider = getProviderName(devworkspace);
+  if (provider === EMPTY_VALUE) {
+    return EMPTY_VALUE;
+  }
+  const harness = AGENT_HARNESSES.find(
+    candidate => candidate.providerName === provider || candidate.id === provider,
+  );
+  return harness ? harness.label : provider;
+}
+
 function getAge(devworkspace: devfileApi.DevWorkspace): string {
   const created = devworkspace.metadata.creationTimestamp;
   if (!created) {
@@ -121,7 +138,9 @@ const AgentsTable: React.FunctionComponent<Props> = ({ devworkspaces, actions })
       <Thead>
         <Tr>
           {COLUMNS.map(title => (
-            <Th key={title}>{title}</Th>
+            <Th key={title} width={title === 'Repository' ? 25 : undefined}>
+              {title}
+            </Th>
           ))}
           <Th screenReaderText="Actions" />
         </Tr>
@@ -143,7 +162,7 @@ const AgentsTable: React.FunctionComponent<Props> = ({ devworkspaces, actions })
                 ) : null}
               </Td>
               <Td dataLabel="Repository">{getRepositoryUrl(devworkspace)}</Td>
-              <Td dataLabel="Harness">{getProviderName(devworkspace)}</Td>
+              <Td dataLabel="Harness">{getHarnessDisplayName(devworkspace)}</Td>
               <Td dataLabel="Age">{getAge(devworkspace)}</Td>
               <Td isActionCell>
                 <ActionsColumn
