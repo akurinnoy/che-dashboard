@@ -13,11 +13,7 @@
 import { AGENT_SANDBOX_PROVIDER_ATTRIBUTE } from '@eclipse-che/common';
 import React from 'react';
 
-import AgentsTable, {
-  AgentsTableRowActions,
-  canStartAgent,
-  canStopAgent,
-} from '@/components/AgentSpace/AgentsTable';
+import AgentsTable, { AgentsTableRowActions } from '@/components/AgentSpace/AgentsTable';
 import getComponentRenderer, {
   fireEvent,
   screen,
@@ -55,20 +51,6 @@ describe('AgentsTable', () => {
   afterEach(() => {
     jest.clearAllMocks();
     jest.useRealTimers();
-  });
-
-  test('allows starting exactly a stopped or failed agent', () => {
-    expect(canStartAgent('Stopped')).toBe(true);
-    expect(canStartAgent('Failed')).toBe(true);
-    expect(canStartAgent('Starting')).toBe(false);
-    expect(canStartAgent('Running')).toBe(false);
-  });
-
-  test('allows stopping exactly a starting or running agent', () => {
-    expect(canStopAgent('Starting')).toBe(true);
-    expect(canStopAgent('Running')).toBe(true);
-    expect(canStopAgent('Stopped')).toBe(false);
-    expect(canStopAgent('Failed')).toBe(false);
   });
 
   test('renders the column headers in order without an Open column', () => {

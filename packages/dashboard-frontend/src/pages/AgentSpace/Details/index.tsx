@@ -36,14 +36,7 @@ import { NavigateFunction } from 'react-router-dom';
 
 import AgentActionModals from '@/components/AgentSpace/AgentActionModals';
 import AgentEvents from '@/components/AgentSpace/AgentEvents';
-import {
-  canStartAgent,
-  canStopAgent,
-  EMPTY_VALUE,
-  getProviderName,
-  getRepositoryUrl,
-  getStatusLabelProps,
-} from '@/components/AgentSpace/AgentsTable';
+import { getRepositoryUrl, getStatusLabelProps } from '@/components/AgentSpace/AgentsTable';
 import DeleteAgentModal from '@/components/AgentSpace/DeleteAgentModal';
 import SandboxTerminal from '@/components/AgentSpace/SandboxTerminal';
 import Head from '@/components/Head';
@@ -51,7 +44,15 @@ import {
   AgentSandboxWatchHandle,
   subscribeAgentSandboxWatch,
 } from '@/services/agentSpace/agentSandboxWatch';
-import { AgentStatus, getAgentStatus } from '@/services/agentSpace/status';
+import {
+  AgentStatus,
+  canStartAgent,
+  canStopAgent,
+  EMPTY_VALUE,
+  getAgentStatus,
+  getHarnessDisplayName,
+  getProviderName,
+} from '@/services/agentSpace/status';
 import {
   deleteAgentSandbox,
   getAgentSandbox,
@@ -541,7 +542,7 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
         <DescriptionListGroup>
           <DescriptionListTerm>Harness</DescriptionListTerm>
           <DescriptionListDescription>
-            {devworkspace ? getProviderName(devworkspace) : EMPTY_VALUE}
+            {devworkspace ? getHarnessDisplayName(devworkspace) : EMPTY_VALUE}
           </DescriptionListDescription>
         </DescriptionListGroup>
         <DescriptionListGroup>

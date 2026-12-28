@@ -95,7 +95,8 @@ describe('AgentSpaceDetails', () => {
   const creationTimestamp = '2026-12-01T10:00:00.000Z';
   const expectedCreationTime = getFormattedDate(new Date(creationTimestamp).getTime());
   const repositoryUrl = 'https://github.com/example/repo.git';
-  const providerName = 'antigravity';
+  const providerName = 'opencode';
+  const harnessLabel = 'OpenCode';
   const image = 'quay.io/rh-agent/agent-sandbox@sha256:abc123';
   const defaultNamespaces: che.KubernetesNamespace[] = [
     { name: namespace, attributes: { default: 'true', phase: 'Active' } },
@@ -224,7 +225,7 @@ describe('AgentSpaceDetails', () => {
     expect(screen.getByText('Image digest')).toBeInTheDocument();
     expect(screen.getByText('Policy')).toBeInTheDocument();
     expect(screen.getByText('Creation time')).toBeInTheDocument();
-    expect(screen.getByText(providerName)).toBeInTheDocument();
+    expect(screen.getByText(harnessLabel)).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(agentName);
     const overviewTab = screen.getByRole('tabpanel', { name: 'Overview' });
     expect(within(overviewTab).getAllByText(agentName)).toHaveLength(1);

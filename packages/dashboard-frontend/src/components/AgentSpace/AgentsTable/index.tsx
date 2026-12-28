@@ -10,15 +10,20 @@
  *   Red Hat, Inc. - initial API and implementation
  */
 
-import { AGENT_SANDBOX_PROVIDER_ATTRIBUTE } from '@eclipse-che/common';
 import { Button, Label, LabelProps, MenuToggle } from '@patternfly/react-core';
 import { EllipsisVIcon } from '@patternfly/react-icons';
 import { ActionsColumn, IAction, Table, Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table';
 import React from 'react';
 
 import { formatAgentAge } from '@/components/AgentSpace/AgentsTable/age';
-import { AGENT_HARNESSES } from '@/services/agentSpace/catalog';
-import { AgentStatus, getAgentStatus } from '@/services/agentSpace/status';
+import {
+  AgentStatus,
+  canStartAgent,
+  canStopAgent,
+  EMPTY_VALUE,
+  getAgentStatus,
+  getHarnessDisplayName,
+} from '@/services/agentSpace/status';
 import devfileApi from '@/services/devfileApi';
 
 export interface AgentsTableRowActions {
@@ -32,8 +37,6 @@ export type Props = {
   devworkspaces: devfileApi.DevWorkspace[];
   actions: AgentsTableRowActions;
 };
-
-export const EMPTY_VALUE = '—';
 
 const COLUMNS = ['Agent', 'Status', 'Repository', 'Harness', 'Age'];
 
@@ -50,16 +53,6 @@ export function getStatusLabelProps(status: AgentStatus): Pick<LabelProps, 'stat
   }
 }
 
-/** A stopped or failed agent can be started; a starting or running one cannot. */
-export function canStartAgent(status: AgentStatus): boolean {
-  return status === 'Stopped' || status === 'Failed';
-}
-
-/** A starting or running agent can be stopped; a stopped or failed one cannot. */
-export function canStopAgent(status: AgentStatus): boolean {
-  return status === 'Starting' || status === 'Running';
-}
-
 /**
  * Reads the git repository URL the agent was created from — the origin
  * remote of the first template project, mirroring how the backend builder
@@ -69,32 +62,6 @@ export function getRepositoryUrl(devworkspace: devfileApi.DevWorkspace): string 
   const project = devworkspace.spec?.template.projects?.[0];
   const repositoryUrl = project?.git?.remotes?.origin;
   return typeof repositoryUrl === 'string' && repositoryUrl !== '' ? repositoryUrl : EMPTY_VALUE;
-}
-
-/**
- * Reads the provider name of the harness the agent runs, stored by the
- * backend builder in the template attributes. Anything but a non-blank
- * string — including a missing attribute — renders as an empty value.
- */
-export function getProviderName(devworkspace: devfileApi.DevWorkspace): string {
-  const provider = devworkspace.spec?.template.attributes?.[AGENT_SANDBOX_PROVIDER_ATTRIBUTE];
-  return typeof provider === 'string' && provider !== '' ? provider : EMPTY_VALUE;
-}
-
-/**
- * Maps the raw provider attribute of a DevWorkspace to the catalog's harness
- * display label (e.g. `opencode` renders as `OpenCode`). An unknown provider
- * renders verbatim and a missing attribute as an empty value.
- */
-export function getHarnessDisplayName(devworkspace: devfileApi.DevWorkspace): string {
-  const provider = getProviderName(devworkspace);
-  if (provider === EMPTY_VALUE) {
-    return EMPTY_VALUE;
-  }
-  const harness = AGENT_HARNESSES.find(
-    candidate => candidate.providerName === provider || candidate.id === provider,
-  );
-  return harness ? harness.label : provider;
 }
 
 function getAge(devworkspace: devfileApi.DevWorkspace): string {
