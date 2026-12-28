@@ -37,7 +37,9 @@ describe('agent space catalog', () => {
     const [sample] = AGENT_SAMPLES;
     expect(sample).toMatchObject({
       id: 'universal-developer-agent',
-      title: 'Universal Developer Agent',
+      title: 'Universal Developer Agent Image',
+      description:
+        'An agent on the Universal Developer Image with an empty /sandbox. No repository is cloned.',
     });
     expect(sample.location).toBeUndefined();
   });

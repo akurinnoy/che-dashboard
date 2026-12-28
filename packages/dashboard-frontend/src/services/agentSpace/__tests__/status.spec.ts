@@ -19,6 +19,8 @@ import {
 import {
   AGENT_STATUS_LABELS,
   type AgentStatus,
+  canStartAgent,
+  canStopAgent,
   getAgentStatus,
 } from '@/services/agentSpace/status';
 import devfileApi from '@/services/devfileApi';
@@ -324,5 +326,23 @@ describe('AGENT_STATUS_LABELS', () => {
     const statuses: AgentStatus[] = ['Starting', 'Running', 'Stopped', 'Failed'];
 
     statuses.forEach(status => expect(AGENT_STATUS_LABELS[status]).toBe(status));
+  });
+});
+
+describe('canStartAgent', () => {
+  test('allows starting exactly a stopped or failed agent', () => {
+    expect(canStartAgent('Stopped')).toBe(true);
+    expect(canStartAgent('Failed')).toBe(true);
+    expect(canStartAgent('Starting')).toBe(false);
+    expect(canStartAgent('Running')).toBe(false);
+  });
+});
+
+describe('canStopAgent', () => {
+  test('allows stopping exactly a starting or running agent', () => {
+    expect(canStopAgent('Starting')).toBe(true);
+    expect(canStopAgent('Running')).toBe(true);
+    expect(canStopAgent('Stopped')).toBe(false);
+    expect(canStopAgent('Failed')).toBe(false);
   });
 });

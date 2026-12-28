@@ -11,6 +11,7 @@
  */
 
 import type { V1alpha2DevWorkspaceStatusConditions } from '@devfile/api';
+import { AGENT_SANDBOX_PROVIDER_ATTRIBUTE } from '@eclipse-che/common';
 import {
   AgentSandboxFailureReason,
   AgentSandboxStatus,
@@ -18,6 +19,7 @@ import {
   helpers,
 } from '@eclipse-che/common';
 
+import { AGENT_HARNESSES } from '@/services/agentSpace/catalog';
 import devfileApi from '@/services/devfileApi';
 
 /**
@@ -201,4 +203,48 @@ export function getAgentStatus(
     return describeStatus('Stopped');
   }
   return describeDevWorkspace(devworkspace);
+}
+
+/**
+ * The placeholder rendered for a missing agent-space value.
+ */
+export const EMPTY_VALUE = '—';
+
+/**
+ * Reads the provider name of the harness the agent runs, stored by the
+ * backend builder in the template attributes. Anything but a non-blank
+ * string — including a missing attribute — renders as an empty value.
+ */
+export function getProviderName(devworkspace: devfileApi.DevWorkspace): string {
+  const provider = devworkspace.spec?.template.attributes?.[AGENT_SANDBOX_PROVIDER_ATTRIBUTE];
+  return typeof provider === 'string' && provider !== '' ? provider : EMPTY_VALUE;
+}
+
+/**
+ * Maps the raw provider attribute of a DevWorkspace to the catalog's harness
+ * display label (e.g. `opencode` renders as `OpenCode`), matching a catalog
+ * entry's `providerName` or `id` case-insensitively. An unknown provider
+ * renders verbatim and a missing attribute as an empty value.
+ */
+export function getHarnessDisplayName(devworkspace: devfileApi.DevWorkspace): string {
+  const provider = getProviderName(devworkspace);
+  if (provider === EMPTY_VALUE) {
+    return EMPTY_VALUE;
+  }
+  const harness = AGENT_HARNESSES.find(
+    candidate =>
+      candidate.providerName?.toLowerCase() === provider.toLowerCase() ||
+      candidate.id.toLowerCase() === provider.toLowerCase(),
+  );
+  return harness ? harness.label : provider;
+}
+
+/** A stopped or failed agent can be started; a starting or running one cannot. */
+export function canStartAgent(status: AgentStatus): boolean {
+  return status === 'Stopped' || status === 'Failed';
+}
+
+/** A starting or running agent can be stopped; a stopped or failed one cannot. */
+export function canStopAgent(status: AgentStatus): boolean {
+  return status === 'Starting' || status === 'Running';
 }

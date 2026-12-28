@@ -14,6 +14,8 @@ import { helpers } from '@eclipse-che/common';
 import {
   Alert,
   AlertVariant,
+  Breadcrumb,
+  BreadcrumbItem,
   Button,
   Content,
   DescriptionList,
@@ -23,6 +25,7 @@ import {
   Label,
   PageSection,
   PageSectionVariants,
+  Spinner,
   Tab,
   Tabs,
   Title,
@@ -33,12 +36,7 @@ import { NavigateFunction } from 'react-router-dom';
 
 import AgentActionModals from '@/components/AgentSpace/AgentActionModals';
 import AgentEvents from '@/components/AgentSpace/AgentEvents';
-import {
-  EMPTY_VALUE,
-  getProviderName,
-  getRepositoryUrl,
-  getStatusLabelProps,
-} from '@/components/AgentSpace/AgentsTable';
+import { getRepositoryUrl, getStatusLabelProps } from '@/components/AgentSpace/AgentsTable';
 import DeleteAgentModal from '@/components/AgentSpace/DeleteAgentModal';
 import SandboxTerminal from '@/components/AgentSpace/SandboxTerminal';
 import Head from '@/components/Head';
@@ -46,7 +44,14 @@ import {
   AgentSandboxWatchHandle,
   subscribeAgentSandboxWatch,
 } from '@/services/agentSpace/agentSandboxWatch';
-import { getAgentStatus } from '@/services/agentSpace/status';
+import {
+  AgentStatus,
+  canStartAgent,
+  canStopAgent,
+  EMPTY_VALUE,
+  getAgentStatus,
+  getHarnessDisplayName,
+} from '@/services/agentSpace/status';
 import {
   deleteAgentSandbox,
   getAgentSandbox,
@@ -67,7 +72,19 @@ type PendingAction = 'start' | 'stop';
 /** The tabs of the agent details page; the order is the tab order. */
 type AgentDetailsTab = 'overview' | 'events' | 'agent' | 'terminal';
 
-const AGENT_DETAILS_TABS: AgentDetailsTab[] = ['overview', 'events', 'agent', 'terminal'];
+/**
+ * The Policy value the details page renders. There is no backing read: the
+ * real OpenShell policy binding is deferred together with the harness
+ * provider source — see the MVP contract note in
+ * packages/dashboard-frontend/src/services/agentSpace/catalog.ts.
+ * Exported so tests and future callers can pin the rendered value.
+ */
+export const DEFAULT_POLICY = 'Default (not configurable)';
+
+// The order matches the approved design (Agent first), but the default
+// tab stays 'overview' regardless of the order: a plain visit must never
+// auto-open an exec session on the Agent or Terminal tab.
+const AGENT_DETAILS_TABS: AgentDetailsTab[] = ['agent', 'overview', 'events', 'terminal'];
 
 const AGENT_DETAILS_TAB_TITLES: Record<AgentDetailsTab, string> = {
   overview: 'Overview',
@@ -337,6 +354,18 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
       <>
         <Head pageName="Agent Details" />
         <PageSection>
+          <Breadcrumb data-testid="agent-details-breadcrumb">
+            <BreadcrumbItem>
+              <Button
+                variant="link"
+                isInline
+                onClick={() => this.props.navigate(buildAgentSpaceListLocation())}
+              >
+                Agents
+              </Button>
+            </BreadcrumbItem>
+            <BreadcrumbItem isActive>{agentName}</BreadcrumbItem>
+          </Breadcrumb>
           <Title headingLevel="h1">{agentName}</Title>
           <Label {...getStatusLabelProps(status.status)} data-testid="agent-details-status-badge">
             {status.label}
@@ -355,21 +384,25 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
           ) : null}
           <div>
             <Button
+              data-testid="agent-details-start-button"
               variant="secondary"
-              isDisabled={!devworkspace}
+              isDisabled={!devworkspace || !canStartAgent(status.status)}
               onClick={() => this.requestAction('start')}
             >
               Start
             </Button>{' '}
             <Button
+              data-testid="agent-details-stop-button"
               variant="secondary"
-              isDisabled={!devworkspace}
+              isDisabled={!devworkspace || !canStopAgent(status.status)}
               onClick={() => this.requestAction('stop')}
             >
               Stop
             </Button>{' '}
             <Button
-              variant="danger"
+              data-testid="agent-details-delete-button"
+              variant="secondary"
+              isDanger
               isDisabled={!devworkspace}
               onClick={() => this.requestDelete()}
             >
@@ -384,7 +417,7 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
           >
             {AGENT_DETAILS_TABS.map(tab => (
               <Tab key={tab} eventKey={tab} title={AGENT_DETAILS_TAB_TITLES[tab]}>
-                {this.renderTabContent(tab)}
+                {this.renderTabContent(tab, status.status)}
               </Tab>
             ))}
           </Tabs>
@@ -407,7 +440,12 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
     );
   }
 
-  private renderTabContent(tab: AgentDetailsTab): React.ReactNode {
+  private renderTabContent(tab: AgentDetailsTab, status: AgentStatus): React.ReactNode {
+    if (status === 'Starting' && tab !== 'events') {
+      // the events tab keeps its real content while starting: the user
+      // watching a provisioning sandbox needs the event timeline most
+      return tab === this.state.activeTabKey ? this.renderStartingPanel() : null;
+    }
     switch (tab) {
       case 'overview':
         return this.renderOverviewTab();
@@ -469,6 +507,27 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
     );
   }
 
+  /**
+   * The minimal Starting state: a single panel in the tab content area
+   * while the sandbox provisions — no state machine and no fake progress
+   * steps, just the spinner and the copy naming the sandbox.
+   */
+  private renderStartingPanel(): React.ReactElement {
+    const sandboxName = this.state.devworkspace?.metadata.name ?? this.props.agentName;
+    return (
+      <div data-testid="agent-starting-panel" role="status">
+        {/* decorative next to the visible heading below */}
+        <Spinner size="lg" aria-hidden="true" />
+        <Title headingLevel="h2" data-testid="agent-starting-headline">
+          Creating OpenShell sandbox
+        </Title>
+        <Content component="p" data-testid="agent-starting-progress">
+          Creating OpenShell sandbox {sandboxName} via gateway…
+        </Content>
+      </div>
+    );
+  }
+
   private renderOverviewTab(): React.ReactElement {
     const { devworkspace } = this.state;
 
@@ -483,7 +542,7 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
         <DescriptionListGroup>
           <DescriptionListTerm>Harness</DescriptionListTerm>
           <DescriptionListDescription>
-            {devworkspace ? getProviderName(devworkspace) : EMPTY_VALUE}
+            {devworkspace ? getHarnessDisplayName(devworkspace) : EMPTY_VALUE}
           </DescriptionListDescription>
         </DescriptionListGroup>
         <DescriptionListGroup>
@@ -498,8 +557,8 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
         </DescriptionListGroup>
         <DescriptionListGroup>
           <DescriptionListTerm>Policy</DescriptionListTerm>
-          <DescriptionListDescription>
-            Default
+          <DescriptionListDescription data-testid="agent-policy-value">
+            {DEFAULT_POLICY}
             <Content component="small" data-testid="agent-policy-note">
               The policy is admin-owned and cannot be edited here.
             </Content>

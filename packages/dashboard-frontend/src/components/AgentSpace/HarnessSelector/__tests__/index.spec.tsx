@@ -32,6 +32,29 @@ describe('HarnessSelector', () => {
     jest.clearAllMocks();
   });
 
+  test('renders the harness section heading, the required form label, and the helper text', () => {
+    renderComponent(getProps());
+
+    expect(screen.getByRole('heading', { name: 'Select a Harness' })).toBeInTheDocument();
+    const label = screen.getByText('Harness').closest('label');
+    expect(label).toBeTruthy();
+    expect(label?.textContent).toContain('*');
+    expect(
+      screen.getByText(
+        'The agent CLI that runs in the sandbox. Its model keys come from an OpenShell provider your administrator manages.',
+      ),
+    ).toBeInTheDocument();
+    // the toggle's helper text is programmatically associated: PF6 FormGroup
+    // does not wire aria-describedby itself, so it is passed explicitly
+    expect(screen.getByTestId('agent-harness-toggle')).toHaveAttribute(
+      'aria-describedby',
+      'agent-harness-helper-text',
+    );
+    expect(document.getElementById('agent-harness-helper-text')).toHaveTextContent(
+      'The agent CLI that runs in the sandbox. Its model keys come from an OpenShell provider your administrator manages.',
+    );
+  });
+
   test('the toggle shows the selected harness', () => {
     renderComponent(getProps());
 

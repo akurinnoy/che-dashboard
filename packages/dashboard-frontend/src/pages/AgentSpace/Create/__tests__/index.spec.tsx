@@ -45,8 +45,9 @@ jest.mock('@/services/agentSpace/catalog', () => ({
   AGENT_SAMPLES: [
     {
       id: 'universal-developer-agent',
-      title: 'Universal Developer Agent',
-      description: 'Starts an agent with an empty /sandbox and no repository.',
+      title: 'Universal Developer Agent Image',
+      description:
+        'An agent on the Universal Developer Image with an empty /sandbox. No repository is cloned.',
     },
   ],
 }));
@@ -94,7 +95,22 @@ describe('CreateAgentPage', () => {
     expect(screen.getByTestId('agent-harness-toggle')).toHaveTextContent('OpenCode');
     expect(screen.getByRole('heading', { name: 'Import from Git' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Select a Sample' })).toBeTruthy();
-    expect(screen.getByText('Universal Developer Agent')).toBeTruthy();
+    expect(screen.getByText('Universal Developer Agent Image')).toBeTruthy();
+  });
+
+  it('should render an OR divider between the Git and Sample sections', () => {
+    renderComponent();
+
+    const divider = screen.getByTestId('agent-create-or-divider');
+    expect(divider).toHaveTextContent('OR');
+    const gitHeading = screen.getByRole('heading', { name: 'Import from Git' });
+    const samplesHeading = screen.getByRole('heading', { name: 'Select a Sample' });
+    expect(
+      Boolean(gitHeading.compareDocumentPosition(divider) & Node.DOCUMENT_POSITION_FOLLOWING),
+    ).toBe(true);
+    expect(
+      Boolean(divider.compareDocumentPosition(samplesHeading) & Node.DOCUMENT_POSITION_FOLLOWING),
+    ).toBe(true);
   });
 
   it('should create, start and navigate to the agent details on a sample click', async () => {

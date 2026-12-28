@@ -103,6 +103,24 @@ describe('AgentSpaceList', () => {
     fireEvent.click(screen.getByRole('button', { name: /create/i }));
 
     expect(navigateMock).toHaveBeenCalledWith(ROUTE.AGENT_SPACE_CREATE);
+    // the empty state carries its own create call to action: the header
+    // button belongs to the populated list and must not be duplicated here
+    expect(screen.queryByTestId('agents-create-button')).toBeNull();
+  });
+
+  it('should offer a create button in the header of the populated list', async () => {
+    jest.mocked(listAgentSandboxes).mockResolvedValue([buildListEntry()]);
+
+    renderComponent(true);
+
+    await waitFor(() => expect(screen.getByRole('grid')).toBeInTheDocument());
+
+    const createButton = screen.getByTestId('agents-create-button');
+    expect(createButton).toHaveAccessibleName('Create Agent');
+    expect(createButton.querySelector('svg')).toBeTruthy();
+    fireEvent.click(createButton);
+
+    expect(navigateMock).toHaveBeenCalledWith(ROUTE.AGENT_SPACE_CREATE);
   });
 
   it('should show the loading state while the initial fetch is pending', () => {
@@ -115,6 +133,7 @@ describe('AgentSpaceList', () => {
     expect(screen.getByTestId('agents-list-loading')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'No agents' })).toBeNull();
     expect(screen.queryByRole('grid')).toBeNull();
+    expect(screen.queryByTestId('agents-create-button')).toBeNull();
   });
 
   it('should show an error alert with the failure message when fetching fails', async () => {
@@ -127,6 +146,7 @@ describe('AgentSpaceList', () => {
       'Failed to list agent sandboxes.',
     );
     expect(screen.getByRole('button', { name: /retry/i })).toBeInTheDocument();
+    expect(screen.queryByTestId('agents-create-button')).toBeNull();
   });
 
   it('should re-fetch the list when retry is clicked', async () => {

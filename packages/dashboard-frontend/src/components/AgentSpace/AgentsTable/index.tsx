@@ -10,15 +10,21 @@
  *   Red Hat, Inc. - initial API and implementation
  */
 
-import { AGENT_SANDBOX_PROVIDER_ATTRIBUTE } from '@eclipse-che/common';
 import { Button, Label, LabelProps, MenuToggle } from '@patternfly/react-core';
 import { EllipsisVIcon } from '@patternfly/react-icons';
 import { ActionsColumn, IAction, Table, Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table';
 import React from 'react';
 
-import { AgentStatus, getAgentStatus } from '@/services/agentSpace/status';
+import { formatAgentAge } from '@/components/AgentSpace/AgentsTable/age';
+import {
+  AgentStatus,
+  canStartAgent,
+  canStopAgent,
+  EMPTY_VALUE,
+  getAgentStatus,
+  getHarnessDisplayName,
+} from '@/services/agentSpace/status';
 import devfileApi from '@/services/devfileApi';
-import { getFormattedDate } from '@/services/helpers/dates';
 
 export interface AgentsTableRowActions {
   onStart: (devworkspace: devfileApi.DevWorkspace) => void;
@@ -31,8 +37,6 @@ export type Props = {
   devworkspaces: devfileApi.DevWorkspace[];
   actions: AgentsTableRowActions;
 };
-
-export const EMPTY_VALUE = '—';
 
 const COLUMNS = ['Agent', 'Status', 'Repository', 'Harness', 'Age'];
 
@@ -60,16 +64,6 @@ export function getRepositoryUrl(devworkspace: devfileApi.DevWorkspace): string 
   return typeof repositoryUrl === 'string' && repositoryUrl !== '' ? repositoryUrl : EMPTY_VALUE;
 }
 
-/**
- * Reads the provider name of the harness the agent runs, stored by the
- * backend builder in the template attributes. Anything but a non-blank
- * string — including a missing attribute — renders as an empty value.
- */
-export function getProviderName(devworkspace: devfileApi.DevWorkspace): string {
-  const provider = devworkspace.spec?.template.attributes?.[AGENT_SANDBOX_PROVIDER_ATTRIBUTE];
-  return typeof provider === 'string' && provider !== '' ? provider : EMPTY_VALUE;
-}
-
 function getAge(devworkspace: devfileApi.DevWorkspace): string {
   const created = devworkspace.metadata.creationTimestamp;
   if (!created) {
@@ -79,7 +73,7 @@ function getAge(devworkspace: devfileApi.DevWorkspace): string {
   if (Number.isNaN(createdMs)) {
     return EMPTY_VALUE;
   }
-  return getFormattedDate(createdMs);
+  return formatAgentAge(createdMs);
 }
 
 /**
@@ -89,18 +83,33 @@ function getAge(devworkspace: devfileApi.DevWorkspace): string {
  * open behavior through the action callbacks.
  */
 const AgentsTable: React.FunctionComponent<Props> = ({ devworkspaces, actions }) => {
-  const buildActionItems = (devworkspace: devfileApi.DevWorkspace): IAction[] => [
-    { title: 'Start', onClick: () => actions.onStart(devworkspace) },
-    { title: 'Stop', onClick: () => actions.onStop(devworkspace) },
-    { title: 'Delete', onClick: () => actions.onDelete(devworkspace) },
-  ];
+  const buildActionItems = (
+    devworkspace: devfileApi.DevWorkspace,
+    status: AgentStatus,
+  ): IAction[] => {
+    return [
+      {
+        title: 'Start',
+        isDisabled: !canStartAgent(status),
+        onClick: () => actions.onStart(devworkspace),
+      },
+      {
+        title: 'Stop',
+        isDisabled: !canStopAgent(status),
+        onClick: () => actions.onStop(devworkspace),
+      },
+      { title: 'Delete', onClick: () => actions.onDelete(devworkspace) },
+    ];
+  };
 
   return (
     <Table aria-label="Agents" variant="compact">
       <Thead>
         <Tr>
           {COLUMNS.map(title => (
-            <Th key={title}>{title}</Th>
+            <Th key={title} width={title === 'Repository' ? 25 : undefined}>
+              {title}
+            </Th>
           ))}
           <Th screenReaderText="Actions" />
         </Tr>
@@ -122,11 +131,11 @@ const AgentsTable: React.FunctionComponent<Props> = ({ devworkspaces, actions })
                 ) : null}
               </Td>
               <Td dataLabel="Repository">{getRepositoryUrl(devworkspace)}</Td>
-              <Td dataLabel="Harness">{getProviderName(devworkspace)}</Td>
+              <Td dataLabel="Harness">{getHarnessDisplayName(devworkspace)}</Td>
               <Td dataLabel="Age">{getAge(devworkspace)}</Td>
               <Td isActionCell>
                 <ActionsColumn
-                  items={buildActionItems(devworkspace)}
+                  items={buildActionItems(devworkspace, status.status)}
                   actionsToggle={({ isOpen, onToggle, toggleRef }) => (
                     <MenuToggle
                       ref={toggleRef}

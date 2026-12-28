@@ -201,6 +201,15 @@ describe('resolveAgentSandboxExecTarget', () => {
     expect(denial.code).toBe(EXEC_DENIAL.SANDBOX_NOT_FOUND);
   });
 
+  test('refuses with unauthenticated when reading the DevWorkspace fails with unauthorized', async () => {
+    getDevWorkspace.mockRejectedValue(new ReaderError(401, 'unauthorized'));
+
+    const denial = await captureDenial(resolveAgentSandboxExecTarget(request, buildReader()));
+
+    expect(denial.code).toBe(EXEC_DENIAL.UNAUTHENTICATED);
+    expect(getPod).not.toHaveBeenCalled();
+  });
+
   test('rethrows unexpected DevWorkspace read errors unchanged', async () => {
     const readerError = new ReaderError(500, 'api server unavailable');
     getDevWorkspace.mockRejectedValue(readerError);
@@ -300,6 +309,15 @@ describe('resolveAgentSandboxExecTarget', () => {
     const denial = await captureDenial(resolveAgentSandboxExecTarget(request, buildReader()));
 
     expect(denial.code).toBe(EXEC_DENIAL.SANDBOX_STOPPED);
+  });
+
+  test('refuses with unauthenticated when reading the pod fails with unauthorized', async () => {
+    getDevWorkspace.mockResolvedValue(buildDevWorkspace());
+    getPod.mockRejectedValue(new ReaderError(401, 'unauthorized'));
+
+    const denial = await captureDenial(resolveAgentSandboxExecTarget(request, buildReader()));
+
+    expect(denial.code).toBe(EXEC_DENIAL.UNAUTHENTICATED);
   });
 
   test('refuses with forbidden when reading the pod is denied', async () => {

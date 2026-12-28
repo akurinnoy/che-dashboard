@@ -52,5 +52,18 @@ describe('dates', () => {
       expect(formatDistanceToNow).not.toHaveBeenCalled();
       expect(format).toHaveBeenCalled();
     });
+
+    it('should be unchanged for existing consumers: a four-hour-old date renders absolutely, not relatively', () => {
+      // The agents list renders its own relative ages; the shared helper
+      // keeps its within-one-hour relative window so no other consumer
+      // changes behavior. A four-hour-old date must route to the absolute
+      // formatter: if the shared window were ever widened to cover it, the
+      // call would route to formatDistanceToNow instead and this goes red.
+      jest.mocked(format).mockReturnValue('absolute-format');
+      const date = Date.now() - 4 * 3_600_000;
+      expect(getFormattedDate(date)).toBe('absolute-format');
+      expect(format).toHaveBeenCalledWith(date, 'MMM dd, h:mm aaaa');
+      expect(formatDistanceToNow).not.toHaveBeenCalled();
+    });
   });
 });

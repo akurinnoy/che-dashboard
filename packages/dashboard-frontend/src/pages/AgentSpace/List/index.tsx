@@ -16,10 +16,13 @@ import {
   AlertVariant,
   Button,
   EmptyState,
+  Flex,
+  FlexItem,
   PageSection,
   Spinner,
   Title,
 } from '@patternfly/react-core';
+import { PlusIcon } from '@patternfly/react-icons';
 import React from 'react';
 import { connect } from 'react-redux';
 import { NavigateFunction } from 'react-router-dom';
@@ -192,6 +195,9 @@ export class AgentSpaceList extends React.PureComponent<Props, State> {
     const agentName = devworkspace.metadata.name;
     const detailsLocation = buildAgentSpaceDetailsLocation(defaultNamespace, agentName);
 
+    // A non-stopped row — running, starting, or failed — navigates
+    // without auto-starting: a failure needs explicit inspection, and
+    // Start stays available on the details page.
     if (getAgentStatus(devworkspace, undefined).status !== 'Stopped') {
       this.props.navigate(detailsLocation);
       return;
@@ -391,7 +397,26 @@ export class AgentSpaceList extends React.PureComponent<Props, State> {
       <>
         <Head pageName="Agents" />
         <PageSection>
-          <Title headingLevel="h1">Agents</Title>
+          <Flex
+            justifyContent={{ default: 'justifyContentSpaceBetween' }}
+            alignItems={{ default: 'alignItemsCenter' }}
+          >
+            <FlexItem>
+              <Title headingLevel="h1">Agents</Title>
+            </FlexItem>
+            {!isLoading && error === undefined && agents.length > 0 ? (
+              <FlexItem>
+                <Button
+                  data-testid="agents-create-button"
+                  variant="primary"
+                  icon={<PlusIcon aria-hidden="true" />}
+                  onClick={() => this.props.navigate(buildAgentSpaceCreateLocation())}
+                >
+                  Create Agent
+                </Button>
+              </FlexItem>
+            ) : null}
+          </Flex>
           {error !== undefined ? (
             <Alert
               data-testid="agents-list-error"

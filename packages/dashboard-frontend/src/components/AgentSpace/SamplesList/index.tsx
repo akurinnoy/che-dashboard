@@ -22,6 +22,7 @@ import {
   PanelMainBody,
   Title,
 } from '@patternfly/react-core';
+import { CubeIcon } from '@patternfly/react-icons';
 import React from 'react';
 
 import { AgentSample } from '@/services/agentSpace/catalog';
@@ -82,7 +83,7 @@ export class AgentSamplesList extends React.PureComponent<Props> {
           }}
         >
           <CardTitle component="h4" id={this.getCardTitleId(sample)}>
-            {sample.title}
+            <CubeIcon aria-hidden="true" /> {sample.title}
           </CardTitle>
         </CardHeader>
         <CardBody>{sample.description}</CardBody>
@@ -96,7 +97,7 @@ export class AgentSamplesList extends React.PureComponent<Props> {
         <PanelHeader>
           <Title headingLevel="h3">Select a Sample</Title>
           <Content>
-            <Content component="small">Select a sample to create your first agent.</Content>
+            <Content component="small">Select a sample to create an agent.</Content>
           </Content>
         </PanelHeader>
         <PanelMain>

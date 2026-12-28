@@ -22,7 +22,7 @@ import React from 'react';
 import { Provider } from 'react-redux';
 import { NavigateFunction } from 'react-router-dom';
 
-import AgentSpaceDetails from '@/pages/AgentSpace/Details';
+import AgentSpaceDetails, { DEFAULT_POLICY } from '@/pages/AgentSpace/Details';
 import { ROUTE } from '@/Routes';
 import { subscribeAgentSandboxWatch } from '@/services/agentSpace/agentSandboxWatch';
 import {
@@ -95,7 +95,8 @@ describe('AgentSpaceDetails', () => {
   const creationTimestamp = '2026-12-01T10:00:00.000Z';
   const expectedCreationTime = getFormattedDate(new Date(creationTimestamp).getTime());
   const repositoryUrl = 'https://github.com/example/repo.git';
-  const providerName = 'antigravity';
+  const providerName = 'opencode';
+  const harnessLabel = 'OpenCode';
   const image = 'quay.io/rh-agent/agent-sandbox@sha256:abc123';
   const defaultNamespaces: che.KubernetesNamespace[] = [
     { name: namespace, attributes: { default: 'true', phase: 'Active' } },
@@ -169,6 +170,50 @@ describe('AgentSpaceDetails', () => {
     expect(screen.getByRole('tab', { name: 'Terminal' })).toHaveAttribute('aria-selected', 'false');
   });
 
+  it('should render the tabs in the approved order', async () => {
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running'),
+    );
+
+    expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual([
+      'Agent',
+      'Overview',
+      'Events',
+      'Terminal',
+    ]);
+  });
+
+  it('should render the breadcrumb with the agents link and the current agent', async () => {
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running'),
+    );
+
+    const breadcrumb = screen.getByTestId('agent-details-breadcrumb');
+    expect(within(breadcrumb).getByRole('button', { name: 'Agents' })).toBeInTheDocument();
+    expect(within(breadcrumb).getByText(agentName)).toBeInTheDocument();
+
+    fireEvent.click(within(breadcrumb).getByRole('button', { name: 'Agents' }));
+    expect(navigateMock).toHaveBeenCalledWith(ROUTE.AGENT_SPACE_LIST);
+  });
+
+  it('should style the Delete button as an outlined danger button', async () => {
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running'),
+    );
+
+    const deleteButton = screen.getByTestId('agent-details-delete-button');
+    // PatternFly v6 renders an outlined danger button as the secondary variant
+    // with danger styling: no outline prop exists on Button
+    expect(deleteButton.className).toContain('pf-m-secondary');
+    expect(deleteButton.className).toContain('pf-m-danger');
+  });
+
   it('should render the read-only overview entries', async () => {
     renderComponent(true);
 
@@ -180,18 +225,35 @@ describe('AgentSpaceDetails', () => {
     expect(screen.getByText('Image digest')).toBeInTheDocument();
     expect(screen.getByText('Policy')).toBeInTheDocument();
     expect(screen.getByText('Creation time')).toBeInTheDocument();
-    expect(screen.getByText(providerName)).toBeInTheDocument();
+    expect(screen.getByText(harnessLabel)).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(agentName);
     const overviewTab = screen.getByRole('tabpanel', { name: 'Overview' });
     expect(within(overviewTab).getAllByText(agentName)).toHaveLength(1);
     expect(screen.getByText(image)).toBeInTheDocument();
-    expect(screen.getByText('Default')).toBeInTheDocument();
+    expect(screen.getByText('Default (not configurable)')).toBeInTheDocument();
     expect(screen.getByText(/admin-owned/)).toBeInTheDocument();
     expect(screen.getByText(expectedCreationTime)).toBeInTheDocument();
   });
 
+  it('should render the honest policy value from the exported constant', async () => {
+    renderComponent(true);
+
+    await waitFor(() => expect(screen.getByText('Policy')).toBeInTheDocument());
+
+    expect(DEFAULT_POLICY).toBe('Default (not configurable)');
+    expect(screen.getByTestId('agent-policy-value')).toHaveTextContent(
+      'Default (not configurable)',
+    );
+    expect(screen.getByText(/admin-owned/)).toBeInTheDocument();
+  });
+
   it('should render the fallback dash for a missing overview value', async () => {
-    jest.mocked(getAgentSandbox).mockResolvedValue(buildEmptySandboxDevWorkspace());
+    // a starting agent renders the creating-sandbox panel instead of the
+    // overview, so the dash fallback is exercised on a stopped sandbox
+    jest.mocked(getAgentSandbox).mockResolvedValue({
+      ...buildStartingDevWorkspace(),
+      spec: { started: false, template: { components: [] } },
+    } as devfileApi.DevWorkspace);
 
     renderComponent(true);
 
@@ -206,6 +268,44 @@ describe('AgentSpaceDetails', () => {
       expect(group).toBeTruthy();
       expect(within(group as HTMLElement).getByText('—')).toBeInTheDocument();
     }
+  });
+
+  it('should keep the events tab content while the agent is starting', async () => {
+    jest.mocked(getAgentSandbox).mockResolvedValue(buildStartingDevWorkspace());
+
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Starting'),
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Events' }));
+
+    const eventsPanel = screen.getByRole('tabpanel', { name: 'Events' });
+    await waitFor(() =>
+      expect(within(eventsPanel).getByText('The agent sandbox started.')).toBeInTheDocument(),
+    );
+  });
+
+  it('should show the creating-sandbox panel while the agent is starting', async () => {
+    jest.mocked(getAgentSandbox).mockResolvedValue(buildStartingDevWorkspace());
+
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Starting'),
+    );
+
+    const panel = screen.getByTestId('agent-starting-panel');
+    expect(panel).toBeInTheDocument();
+    expect(panel.querySelector('svg')).toBeTruthy();
+    expect(screen.getByTestId('agent-starting-headline')).toHaveTextContent(
+      'Creating OpenShell sandbox',
+    );
+    expect(screen.getByTestId('agent-starting-progress')).toHaveTextContent(
+      `Creating OpenShell sandbox ${agentName} via gateway…`,
+    );
+    expect(screen.queryByText('Repository')).toBeNull();
   });
 
   it('should switch to the tab locations of the Events, Agent, and Terminal tabs without extra api calls', async () => {
@@ -350,7 +450,7 @@ describe('AgentSpaceDetails', () => {
     expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
   });
 
-  it('should disable the action buttons until the sandbox is loaded and enable them after', async () => {
+  it('should disable the action buttons until the sandbox is loaded and gate them on the status after', async () => {
     let resolveFetch: (devworkspace: devfileApi.DevWorkspace) => void = () => undefined;
     jest.mocked(getAgentSandbox).mockReturnValue(
       new Promise<devfileApi.DevWorkspace>(resolve => {
@@ -371,10 +471,40 @@ describe('AgentSpaceDetails', () => {
     await waitFor(() =>
       expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running'),
     );
-    expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Stop' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Delete' })).toBeEnabled();
   });
+
+  it.each([
+    ['Stopped', buildStoppedDevWorkspace, true, false],
+    ['Failed', buildFailedDevWorkspace, true, false],
+    ['Starting', buildStartingDevWorkspace, false, true],
+    ['Running', buildDevWorkspace, false, true],
+  ])(
+    'should gate the header actions on the %s status',
+    async (_label, buildFixture, startEnabled, stopEnabled) => {
+      jest.mocked(getAgentSandbox).mockResolvedValue(buildFixture());
+
+      renderComponent(true);
+
+      await waitFor(() =>
+        expect(screen.getByTestId('agent-details-status-badge')).toBeInTheDocument(),
+      );
+
+      if (startEnabled) {
+        expect(screen.getByTestId('agent-details-start-button')).toBeEnabled();
+      } else {
+        expect(screen.getByTestId('agent-details-start-button')).toBeDisabled();
+      }
+      if (stopEnabled) {
+        expect(screen.getByTestId('agent-details-stop-button')).toBeEnabled();
+      } else {
+        expect(screen.getByTestId('agent-details-stop-button')).toBeDisabled();
+      }
+      expect(screen.getByTestId('agent-details-delete-button')).toBeEnabled();
+    },
+  );
 
   it('should ignore the fetch result when the watch already delivered an update', async () => {
     let resolveFetch: (devworkspace: devfileApi.DevWorkspace) => void = () => undefined;
@@ -785,7 +915,7 @@ describe('AgentSpaceDetails', () => {
     } as devfileApi.DevWorkspace;
   }
 
-  function buildEmptySandboxDevWorkspace(): devfileApi.DevWorkspace {
+  function buildStartingDevWorkspace(): devfileApi.DevWorkspace {
     return {
       apiVersion: 'workspace.devfile.io/v1alpha2',
       kind: 'DevWorkspace',

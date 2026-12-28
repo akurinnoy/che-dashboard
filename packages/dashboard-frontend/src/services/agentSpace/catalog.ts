@@ -37,6 +37,17 @@ export interface AgentSample {
   location?: string;
 }
 
+/*
+ * MVP CONTRACT — SWAP POINT: real provider source. The swap point of the
+ * harness catalog. The static
+ * AGENT_HARNESSES and OFFERED_HARNESSES constants below stand in for
+ * admin-published OpenShell providers: the MVP catalog is hard-coded for the
+ * lifetime of the session. The real source — an administrator API or a
+ * CheCluster/CRD field — needs an upstream decision. When that decision
+ * lands, replace the constants with a fetch of the real source and keep this
+ * module's exported shape (AgentHarness, getOfferedHarnesses) stable so the
+ * callers do not change.
+ */
 export const AGENT_HARNESSES: readonly AgentHarness[] = [
   { id: 'opencode', label: 'OpenCode', providerName: 'opencode' },
   { id: 'claude', label: 'Claude' },
@@ -45,8 +56,9 @@ export const AGENT_HARNESSES: readonly AgentHarness[] = [
 export const AGENT_SAMPLES: readonly AgentSample[] = [
   {
     id: 'universal-developer-agent',
-    title: 'Universal Developer Agent',
-    description: 'Starts an agent with an empty /sandbox and no repository.',
+    title: 'Universal Developer Agent Image',
+    description:
+      'An agent on the Universal Developer Image with an empty /sandbox. No repository is cloned.',
   },
 ];
 

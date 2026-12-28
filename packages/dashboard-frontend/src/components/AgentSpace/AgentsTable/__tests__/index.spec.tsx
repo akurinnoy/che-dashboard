@@ -50,6 +50,7 @@ describe('AgentsTable', () => {
 
   afterEach(() => {
     jest.clearAllMocks();
+    jest.useRealTimers();
   });
 
   test('renders the column headers in order without an Open column', () => {
@@ -114,6 +115,10 @@ describe('AgentsTable', () => {
   });
 
   test('renders the repository, harness, and age of every agent', () => {
+    // the clock is pinned so the relative age windows are deterministic
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-12-28T12:00:00Z'));
+
     renderComponent();
 
     const runningRow = screen.getByRole('row', { name: /agent-git/ });
@@ -121,8 +126,14 @@ describe('AgentsTable', () => {
       within(runningRow).getByText('https://git.example.com/agent/repo.git'),
     ).toBeInTheDocument();
     expect(within(runningRow).getByText('OpenCode')).toBeInTheDocument();
-    expect(within(runningRow).getByText('2026-12-27T10:00:00.000Z')).toBeInTheDocument();
-    expect(getFormattedDate).toHaveBeenCalledWith(new Date('2026-12-27T10:00:00.000Z').getTime());
+    // a day-old agent renders its relative age: 26 hours fall in the days window
+    expect(within(runningRow).getByText('1 day ago')).toBeInTheDocument();
+
+    // an agent older than the relative window of the agents list falls back
+    // to the shared absolute formatter
+    const oldRow = screen.getByRole('row', { name: /agent-stopped-after-failure/ });
+    expect(within(oldRow).getByText('2026-12-15T09:30:00.000Z')).toBeInTheDocument();
+    expect(getFormattedDate).toHaveBeenCalledWith(new Date('2026-12-15T09:30:00.000Z').getTime());
 
     // an empty /sandbox agent carries no repository, provider, or creation
     // timestamp
@@ -130,11 +141,25 @@ describe('AgentsTable', () => {
     expect(within(stoppedRow).getAllByText('—')).toHaveLength(3);
 
     // an unparsable creation timestamp falls back to the empty value instead
-    // of reaching the formatter: only the two parsable timestamps reach it
+    // of reaching the formatter: only the absolute-age agent reaches it
     const startingRow = screen.getByRole('row', { name: /agent-starting/ });
     expect(within(startingRow).getByText('—')).toBeInTheDocument();
-    expect(getFormattedDate).toHaveBeenCalledTimes(2);
+    expect(getFormattedDate).toHaveBeenCalledTimes(1);
     expect(getFormattedDate).not.toHaveBeenCalledWith(NaN);
+  });
+
+  test('renders a relative age for a recently created agent', () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-12-28T12:00:00Z'));
+    runningAgent = {
+      ...runningAgent,
+      metadata: { ...runningAgent.metadata, creationTimestamp: new Date('2026-12-28T08:00:00Z') },
+    };
+
+    renderComponent();
+
+    const runningRow = screen.getByRole('row', { name: /agent-git/ });
+    expect(within(runningRow).getByText('4 hours ago')).toBeInTheDocument();
   });
 
   test('renders exactly the Start, Stop, Delete kebab actions per row', () => {
@@ -153,10 +178,9 @@ describe('AgentsTable', () => {
     const items = screen.getAllByRole('menuitem');
     expect(items.map(item => item.textContent)).toEqual(['Start', 'Stop', 'Delete']);
 
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Start' }));
-    expect(mockOnStart).toHaveBeenCalledWith(runningAgent);
-
-    fireEvent.click(runningKebab());
+    // the running agent can only be stopped or deleted: its Start item is
+    // gated off, so Start is clicked on the stopped agent's kebab below.
+    // The menu is still open here, so Stop is clicked without reopening it.
     fireEvent.click(screen.getByRole('menuitem', { name: 'Stop' }));
     expect(mockOnStop).toHaveBeenCalledWith(runningAgent);
 
@@ -169,8 +193,75 @@ describe('AgentsTable', () => {
         name: 'Actions for agent-empty',
       });
     fireEvent.click(stoppedKebab());
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Start' }));
+    expect(mockOnStart).toHaveBeenCalledWith(stoppedAgent);
+
+    fireEvent.click(stoppedKebab());
     fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
     expect(mockOnDelete).toHaveBeenCalledWith(stoppedAgent);
+  });
+
+  test('disables Start and keeps Stop and Delete available for a running agent in the kebab', () => {
+    renderComponent();
+
+    const runningKebab = () =>
+      within(screen.getByRole('row', { name: /agent-git/ })).getByRole('button', {
+        name: 'Actions for agent-git',
+      });
+    fireEvent.click(runningKebab());
+
+    expect(screen.getByRole('menuitem', { name: 'Start' })).toBeDisabled();
+    expect(screen.getByRole('menuitem', { name: 'Stop' })).toBeEnabled();
+    expect(screen.getByRole('menuitem', { name: 'Delete' })).toBeEnabled();
+  });
+
+  test('keeps Start and Delete available and disables Stop for a stopped agent in the kebab', () => {
+    renderComponent();
+
+    const stoppedKebab = () =>
+      within(screen.getByRole('row', { name: /agent-empty/ })).getByRole('button', {
+        name: 'Actions for agent-empty',
+      });
+    fireEvent.click(stoppedKebab());
+
+    expect(screen.getByRole('menuitem', { name: 'Start' })).toBeEnabled();
+    expect(screen.getByRole('menuitem', { name: 'Stop' })).toBeDisabled();
+    expect(screen.getByRole('menuitem', { name: 'Delete' })).toBeEnabled();
+  });
+
+  test('maps the raw provider attribute to the harness display label', () => {
+    renderComponent();
+
+    const runningRow = screen.getByRole('row', { name: /agent-git/ });
+    expect(within(runningRow).getByText('OpenCode')).toBeInTheDocument();
+    expect(within(runningRow).queryByText('opencode')).toBeNull();
+  });
+
+  test('renders an unknown provider verbatim in the harness cell', () => {
+    runningAgent = {
+      ...runningAgent,
+      spec: {
+        ...runningAgent.spec,
+        template: {
+          ...runningAgent.spec.template,
+          attributes: { [AGENT_SANDBOX_PROVIDER_ATTRIBUTE]: 'some-unknown-provider' },
+        },
+      },
+    } as devfileApi.DevWorkspace;
+
+    renderComponent();
+
+    const runningRow = screen.getByRole('row', { name: /agent-git/ });
+    expect(within(runningRow).getByText('some-unknown-provider')).toBeInTheDocument();
+  });
+
+  test('widens the Repository column', () => {
+    renderComponent();
+
+    const repositoryHeader = screen.getByText('Repository').closest('th');
+    expect(repositoryHeader).toBeTruthy();
+    // PatternFly carries the Th width prop as a modifier class, not a style
+    expect(repositoryHeader?.className).toContain('pf-m-width-25');
   });
 });
 
@@ -212,7 +303,7 @@ function buildRunningAgent(): devfileApi.DevWorkspace {
       started: true,
       template: {
         attributes: {
-          [AGENT_SANDBOX_PROVIDER_ATTRIBUTE]: 'OpenCode',
+          [AGENT_SANDBOX_PROVIDER_ATTRIBUTE]: 'opencode',
         },
         components: [],
         projects: [
@@ -286,7 +377,7 @@ function buildStartingAgent(): devfileApi.DevWorkspace {
       started: true,
       template: {
         attributes: {
-          [AGENT_SANDBOX_PROVIDER_ATTRIBUTE]: 'OpenCode',
+          [AGENT_SANDBOX_PROVIDER_ATTRIBUTE]: 'opencode',
         },
         components: [],
         projects: [
@@ -309,7 +400,7 @@ function buildStoppedAfterFailureAgent(): devfileApi.DevWorkspace {
       name: 'agent-stopped-after-failure',
       namespace: 'user-che',
       uid: 'uid-agent-stopped-after-failure',
-      creationTimestamp: new Date('2026-12-26T09:30:00.000Z'),
+      creationTimestamp: new Date('2026-12-15T09:30:00.000Z'),
     },
     spec: {
       started: false,
