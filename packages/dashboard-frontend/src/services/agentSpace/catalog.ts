@@ -45,8 +45,9 @@ export const AGENT_HARNESSES: readonly AgentHarness[] = [
 export const AGENT_SAMPLES: readonly AgentSample[] = [
   {
     id: 'universal-developer-agent',
-    title: 'Universal Developer Agent',
-    description: 'Starts an agent with an empty /sandbox and no repository.',
+    title: 'Universal Developer Agent Image',
+    description:
+      'An agent on the Universal Developer Image with an empty /sandbox. No repository is cloned.',
   },
 ];
 

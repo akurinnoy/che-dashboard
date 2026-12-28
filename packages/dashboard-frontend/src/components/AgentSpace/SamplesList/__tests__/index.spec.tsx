@@ -41,15 +41,27 @@ describe('AgentSamplesList', () => {
   test('renders the panel title and the sample title as headings', () => {
     renderComponent();
     expect(screen.getByRole('heading', { name: 'Select a Sample' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Universal Developer Agent' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Universal Developer Agent Image' }),
+    ).toBeInTheDocument();
   });
 
   test('renders the sample description', () => {
     renderComponent();
     expect(
-      screen.getByText('Starts an agent with an empty /sandbox and no repository.'),
+      screen.getByText(
+        'An agent on the Universal Developer Image with an empty /sandbox. No repository is cloned.',
+      ),
     ).toBeInTheDocument();
     expect(screen.getByText(/no repository/i)).toBeInTheDocument();
+  });
+
+  test('renders an icon in the sample card title', () => {
+    renderComponent();
+    const card = screen.getByTestId('agent-sample-card');
+    const title = card.querySelector('.pf-v6-c-card__title');
+    expect(title).toBeTruthy();
+    expect(title?.querySelector('svg')).toBeTruthy();
   });
 
   test('clicking the sample card calls onSampleClick with the sample', () => {

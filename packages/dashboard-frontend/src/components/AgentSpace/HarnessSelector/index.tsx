@@ -14,8 +14,17 @@ import {
   Dropdown,
   DropdownItem,
   DropdownList,
+  FormGroup,
+  FormHelperText,
+  HelperText,
+  HelperTextItem,
   MenuToggle,
   MenuToggleElement,
+  Panel,
+  PanelHeader,
+  PanelMain,
+  PanelMainBody,
+  Title,
 } from '@patternfly/react-core';
 import React from 'react';
 
@@ -48,36 +57,55 @@ const HarnessSelector: React.FunctionComponent<Props> = ({
   };
 
   return (
-    <Dropdown
-      isOpen={isOpen}
-      toggle={(toggleRef: React.Ref<MenuToggleElement>) => (
-        <MenuToggle
-          id="agent-harness-toggle"
-          ref={toggleRef}
-          isFullWidth
-          isDisabled={!hasHarnesses}
-          onClick={() => setIsOpen(!isOpen)}
-          isExpanded={isOpen}
-          data-testid="agent-harness-toggle"
-        >
-          {selectedHarness?.label || (hasHarnesses ? '' : 'No harnesses available')}
-        </MenuToggle>
-      )}
-      onOpenChange={setIsOpen}
-    >
-      <DropdownList>
-        {harnesses.map(harness => (
-          <DropdownItem
-            key={harness.id}
-            onClick={() => handleSelect(harness.id)}
-            isSelected={harness.id === selectedHarnessId}
-            data-testid="agent-harness-item"
-          >
-            {harness.label}
-          </DropdownItem>
-        ))}
-      </DropdownList>
-    </Dropdown>
+    <Panel>
+      <PanelHeader>
+        <Title headingLevel="h3">Select a Harness</Title>
+      </PanelHeader>
+      <PanelMain>
+        <PanelMainBody>
+          <FormGroup fieldId="agent-harness-toggle" label="Harness" isRequired={true}>
+            <Dropdown
+              isOpen={isOpen}
+              toggle={(toggleRef: React.Ref<MenuToggleElement>) => (
+                <MenuToggle
+                  id="agent-harness-toggle"
+                  ref={toggleRef}
+                  isFullWidth
+                  isDisabled={!hasHarnesses}
+                  onClick={() => setIsOpen(!isOpen)}
+                  isExpanded={isOpen}
+                  data-testid="agent-harness-toggle"
+                >
+                  {selectedHarness?.label || (hasHarnesses ? '' : 'No harnesses available')}
+                </MenuToggle>
+              )}
+              onOpenChange={setIsOpen}
+            >
+              <DropdownList>
+                {harnesses.map(harness => (
+                  <DropdownItem
+                    key={harness.id}
+                    onClick={() => handleSelect(harness.id)}
+                    isSelected={harness.id === selectedHarnessId}
+                    data-testid="agent-harness-item"
+                  >
+                    {harness.label}
+                  </DropdownItem>
+                ))}
+              </DropdownList>
+            </Dropdown>
+            <FormHelperText>
+              <HelperText>
+                <HelperTextItem>
+                  The agent CLI that runs in the sandbox. Its model keys come from an OpenShell
+                  provider your administrator manages.
+                </HelperTextItem>
+              </HelperText>
+            </FormHelperText>
+          </FormGroup>
+        </PanelMainBody>
+      </PanelMain>
+    </Panel>
   );
 };
 

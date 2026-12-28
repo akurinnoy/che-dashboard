@@ -14,6 +14,8 @@ import {
   Alert,
   AlertVariant,
   Divider,
+  Flex,
+  FlexItem,
   PageSection,
   PageSectionVariants,
   Title,
@@ -206,7 +208,19 @@ export class CreateAgentPage extends React.PureComponent<Props, State> {
             onLocationChange={() => this.handleLocationChange()}
           />
 
-          <Spacer />
+          <Flex
+            alignItems={{ default: 'alignItemsCenter' }}
+            justifyContent={{ default: 'justifyContentCenter' }}
+            data-testid="agent-create-or-divider"
+          >
+            <FlexItem grow={{ default: 'grow' }}>
+              <Divider />
+            </FlexItem>
+            <FlexItem>OR</FlexItem>
+            <FlexItem grow={{ default: 'grow' }}>
+              <Divider />
+            </FlexItem>
+          </Flex>
 
           <AgentSamplesList
             samples={AGENT_SAMPLES}
