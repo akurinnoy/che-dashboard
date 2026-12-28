@@ -78,6 +78,7 @@ type AgentDetailsTab = 'overview' | 'events' | 'agent' | 'terminal';
  * real OpenShell policy binding is deferred together with the harness
  * provider source — see the MVP contract note in
  * packages/dashboard-frontend/src/services/agentSpace/catalog.ts.
+ * Exported so tests and future callers can pin the rendered value.
  */
 export const DEFAULT_POLICY = 'Default (not configurable)';
 
