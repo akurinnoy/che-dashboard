@@ -169,6 +169,50 @@ describe('AgentSpaceDetails', () => {
     expect(screen.getByRole('tab', { name: 'Terminal' })).toHaveAttribute('aria-selected', 'false');
   });
 
+  it('should render the tabs in the approved order', async () => {
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running'),
+    );
+
+    expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual([
+      'Agent',
+      'Overview',
+      'Events',
+      'Terminal',
+    ]);
+  });
+
+  it('should render the breadcrumb with the agents link and the current agent', async () => {
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running'),
+    );
+
+    const breadcrumb = screen.getByTestId('agent-details-breadcrumb');
+    expect(within(breadcrumb).getByRole('button', { name: 'Agents' })).toBeInTheDocument();
+    expect(within(breadcrumb).getByText(agentName)).toBeInTheDocument();
+
+    fireEvent.click(within(breadcrumb).getByRole('button', { name: 'Agents' }));
+    expect(navigateMock).toHaveBeenCalledWith(ROUTE.AGENT_SPACE_LIST);
+  });
+
+  it('should style the Delete button as an outlined danger button', async () => {
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running'),
+    );
+
+    const deleteButton = screen.getByTestId('agent-details-delete-button');
+    // PatternFly v6 renders an outlined danger button as the secondary variant
+    // with danger styling: no outline prop exists on Button
+    expect(deleteButton.className).toContain('pf-m-secondary');
+    expect(deleteButton.className).toContain('pf-m-danger');
+  });
+
   it('should render the read-only overview entries', async () => {
     renderComponent(true);
 

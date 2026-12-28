@@ -14,6 +14,8 @@ import { helpers } from '@eclipse-che/common';
 import {
   Alert,
   AlertVariant,
+  Breadcrumb,
+  BreadcrumbItem,
   Button,
   Content,
   DescriptionList,
@@ -69,7 +71,7 @@ type PendingAction = 'start' | 'stop';
 /** The tabs of the agent details page; the order is the tab order. */
 type AgentDetailsTab = 'overview' | 'events' | 'agent' | 'terminal';
 
-const AGENT_DETAILS_TABS: AgentDetailsTab[] = ['overview', 'events', 'agent', 'terminal'];
+const AGENT_DETAILS_TABS: AgentDetailsTab[] = ['agent', 'overview', 'events', 'terminal'];
 
 const AGENT_DETAILS_TAB_TITLES: Record<AgentDetailsTab, string> = {
   overview: 'Overview',
@@ -339,6 +341,18 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
       <>
         <Head pageName="Agent Details" />
         <PageSection>
+          <Breadcrumb data-testid="agent-details-breadcrumb">
+            <BreadcrumbItem>
+              <Button
+                variant="link"
+                isInline
+                onClick={() => this.props.navigate(buildAgentSpaceListLocation())}
+              >
+                Agents
+              </Button>
+            </BreadcrumbItem>
+            <BreadcrumbItem isActive>{agentName}</BreadcrumbItem>
+          </Breadcrumb>
           <Title headingLevel="h1">{agentName}</Title>
           <Label {...getStatusLabelProps(status.status)} data-testid="agent-details-status-badge">
             {status.label}
@@ -374,7 +388,8 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
             </Button>{' '}
             <Button
               data-testid="agent-details-delete-button"
-              variant="danger"
+              variant="secondary"
+              isDanger
               isDisabled={!devworkspace}
               onClick={() => this.requestDelete()}
             >
