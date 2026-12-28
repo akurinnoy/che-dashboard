@@ -133,6 +133,7 @@ describe('AgentSpaceList', () => {
     expect(screen.getByTestId('agents-list-loading')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'No agents' })).toBeNull();
     expect(screen.queryByRole('grid')).toBeNull();
+    expect(screen.queryByTestId('agents-create-button')).toBeNull();
   });
 
   it('should show an error alert with the failure message when fetching fails', async () => {
@@ -145,6 +146,7 @@ describe('AgentSpaceList', () => {
       'Failed to list agent sandboxes.',
     );
     expect(screen.getByRole('button', { name: /retry/i })).toBeInTheDocument();
+    expect(screen.queryByTestId('agents-create-button')).toBeNull();
   });
 
   it('should re-fetch the list when retry is clicked', async () => {
