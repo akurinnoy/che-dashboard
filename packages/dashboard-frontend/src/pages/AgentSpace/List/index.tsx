@@ -16,10 +16,13 @@ import {
   AlertVariant,
   Button,
   EmptyState,
+  Flex,
+  FlexItem,
   PageSection,
   Spinner,
   Title,
 } from '@patternfly/react-core';
+import { PlusIcon } from '@patternfly/react-icons';
 import React from 'react';
 import { connect } from 'react-redux';
 import { NavigateFunction } from 'react-router-dom';
@@ -391,7 +394,26 @@ export class AgentSpaceList extends React.PureComponent<Props, State> {
       <>
         <Head pageName="Agents" />
         <PageSection>
-          <Title headingLevel="h1">Agents</Title>
+          <Flex
+            justifyContent={{ default: 'justifyContentSpaceBetween' }}
+            alignItems={{ default: 'alignItemsCenter' }}
+          >
+            <FlexItem>
+              <Title headingLevel="h1">Agents</Title>
+            </FlexItem>
+            {error === undefined && !isLoading && agents.length === 0 ? null : (
+              <FlexItem>
+                <Button
+                  data-testid="agents-create-button"
+                  variant="primary"
+                  icon={<PlusIcon />}
+                  onClick={() => this.props.navigate(buildAgentSpaceCreateLocation())}
+                >
+                  Create Agent
+                </Button>
+              </FlexItem>
+            )}
+          </Flex>
           {error !== undefined ? (
             <Alert
               data-testid="agents-list-error"
