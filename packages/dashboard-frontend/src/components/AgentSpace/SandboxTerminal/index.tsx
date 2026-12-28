@@ -185,8 +185,9 @@ const STATE_NOTICES: Record<Exclude<SandboxTerminalState, 'ready'>, SandboxTermi
       'You have reached the maximum number of open terminal sessions. Close a terminal in another tab or window and try again.',
   },
   unauthenticated: {
-    variant: AlertVariant.warning,
-    title: 'Your session could not be authenticated. Reload the page and try again.',
+    variant: AlertVariant.danger,
+    title:
+      'The agent terminal is not available yet — the gateway session bridge is pending. Contact your administrator or use the IDE terminal.',
   },
   closed: {
     variant: AlertVariant.info,

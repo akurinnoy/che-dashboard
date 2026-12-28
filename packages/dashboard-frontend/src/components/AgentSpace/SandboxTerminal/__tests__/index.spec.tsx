@@ -323,8 +323,8 @@ describe('SandboxTerminal', () => {
     ['sandbox-stopped', 'is stopped'],
     ['sandbox-not-found', 'was not found'],
     ['session-limit-reached', 'maximum number of open terminal sessions'],
-    ['unauthenticated', 'could not be authenticated'],
-    ['token-expired', 'could not be authenticated'],
+    ['unauthenticated', 'not available yet'],
+    ['token-expired', 'not available yet'],
     ['idle-timeout', 'has ended'],
     ['sandbox-target-changed', 'has ended'],
     ['origin-rejected', 'failed unexpectedly'],
@@ -343,6 +343,25 @@ describe('SandboxTerminal', () => {
 
     expect(screen.getByTestId('sandbox-terminal-state')).toHaveTextContent(expected);
     unmount();
+  });
+
+  test('states plainly that the agent terminal is unavailable when unauthenticated', () => {
+    renderTerminal();
+
+    act(() => {
+      currentCallbacks().onError('unauthenticated', 'connection refused');
+    });
+
+    const alert = screen.getByTestId('sandbox-terminal-state');
+    expect(alert.className).toContain('pf-m-danger');
+    expect(alert).toHaveTextContent(
+      'The agent terminal is not available yet — the gateway session bridge is pending. Contact your administrator or use the IDE terminal.',
+    );
+    // a reload cannot fix this state: no reconnect affordance is offered
+    expect(screen.queryByTestId('sandbox-terminal-reconnect')).not.toBeInTheDocument();
+    expect(screen.getByTestId('sandbox-terminal-notice')).toHaveTextContent(
+      "This terminal is a plain shell in the agent's sandbox. It is not the agent's supervised domain.",
+    );
   });
 
   test('falls back to the error state for an unknown denial code', () => {
