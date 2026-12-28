@@ -50,6 +50,7 @@ export type SandboxTerminalState =
   | 'not-found'
   | 'session-limit'
   | 'unauthenticated'
+  | 'token-expired'
   | 'closed'
   | 'error';
 
@@ -133,7 +134,7 @@ const DENIAL_STATE: Record<ExecDenialCode, SandboxTerminalState> = {
   'exec-webhook-unavailable': 'unavailable',
   'session-limit-reached': 'session-limit',
   'idle-timeout': 'closed',
-  'token-expired': 'unauthenticated',
+  'token-expired': 'token-expired',
   'sandbox-target-changed': 'closed',
   'internal-error': 'error',
 };
@@ -184,10 +185,22 @@ const STATE_NOTICES: Record<Exclude<SandboxTerminalState, 'ready'>, SandboxTermi
     title:
       'You have reached the maximum number of open terminal sessions. Close a terminal in another tab or window and try again.',
   },
+  /*
+   * gateway-bridge: `unauthenticated` and `token-expired` render distinct
+   * notices, but the backend still conflates them at connect time — an
+   * expired token is denied `unauthenticated` there, and `token-expired`
+   * is only emitted at teardown, so the split state is currently
+   * unreachable on a fresh connection. Reunifying the backend mapping is
+   * deferred to the real gateway session-bridge work.
+   */
   unauthenticated: {
     variant: AlertVariant.danger,
     title:
       'The agent terminal is not available yet — the gateway session bridge is pending. Contact your administrator or use the IDE terminal.',
+  },
+  'token-expired': {
+    variant: AlertVariant.warning,
+    title: 'Your session has expired. Reload the page and try again.',
   },
   closed: {
     variant: AlertVariant.info,
