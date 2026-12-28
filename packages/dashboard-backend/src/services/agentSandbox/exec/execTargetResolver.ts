@@ -25,6 +25,7 @@ import {
   isValidPodName,
 } from '@/services/agentSandbox/podResolver';
 import { assertAgentSandboxDevWorkspaceIsSandbox } from '@/services/agentSandbox/validation';
+import { logger } from '@/utils/logger';
 
 // The name prefix of the supervisor pod and of the supervisor container
 // inside a sandbox pod: anything under this prefix belongs to the
@@ -108,6 +109,10 @@ export interface AgentSandboxExecTarget {
  * missing pod is `sandbox-stopped` (the pod object is created by the
  * operator only while the sandbox runs), and a forbidden pod read is
  * `forbidden`. Any other read error propagates unchanged.
+ * A 401 may be systemic rather than a single caller's stale credential:
+ * until the real gateway session bridge exists, the token reaching the
+ * cluster can be rejected for every caller, so the original reader error
+ * is logged as a bridge-gap canary before the denial is raised.
  *
  * @param request the caller id and the namespace and name of the sandbox
  * @param reader the cluster reader bound to the caller's token
@@ -126,9 +131,13 @@ export async function resolveAgentSandboxExecTarget(
   } catch (error) {
     const statusCode = getErrorStatusCode(error);
     if (statusCode === 401) {
+      logger.error(
+        error,
+        `Agent sandbox exec: the cluster rejected the credential reading the agent sandbox "${sanitizeForErrorMessage(sandboxName)}".`,
+      );
       throw new AgentSandboxExecDeniedError(
         EXEC_DENIAL.UNAUTHENTICATED,
-        `Reading the agent sandbox "${sanitizeForErrorMessage(sandboxName)}" requires an authenticated session.`,
+        `The cluster rejected your credentials while reading the agent sandbox "${sanitizeForErrorMessage(sandboxName)}".`,
       );
     }
     if (statusCode === 403) {
@@ -170,9 +179,13 @@ export async function resolveAgentSandboxExecTarget(
   } catch (error) {
     const statusCode = getErrorStatusCode(error);
     if (statusCode === 401) {
+      logger.error(
+        error,
+        `Agent sandbox exec: the cluster rejected the credential reading the pod of the agent sandbox "${sanitizeForErrorMessage(sandboxName)}".`,
+      );
       throw new AgentSandboxExecDeniedError(
         EXEC_DENIAL.UNAUTHENTICATED,
-        `Reading the pod of the agent sandbox "${sanitizeForErrorMessage(sandboxName)}" requires an authenticated session.`,
+        `The cluster rejected your credentials while reading the pod of the agent sandbox "${sanitizeForErrorMessage(sandboxName)}".`,
       );
     }
     if (statusCode === 404) {
