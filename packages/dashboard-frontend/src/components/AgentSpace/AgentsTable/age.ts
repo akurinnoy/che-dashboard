@@ -10,7 +10,7 @@
  *   Red Hat, Inc. - initial API and implementation
  */
 
-import { getFormattedDate } from '@/services/helpers/dates';
+import { formatDate, getFormattedDate } from '@/services/helpers/dates';
 
 // The relative-age window of the agents list: within it an age renders as
 // "N minutes/hours/days ago", beyond it the shared absolute format returns.
@@ -23,13 +23,18 @@ const MS_PER_DAY = 86_400_000;
 /**
  * Formats the age of an agent sandbox row: relative ("Just now",
  * "N minutes/hours/days ago") within the first seven days, and the shared
- * absolute `getFormattedDate` rendering beyond that or for a future
- * timestamp. Local to the agents list so no other `getFormattedDate`
+ * absolute rendering beyond that. A future timestamp (clock skew) renders
+ * the absolute format directly: `getFormattedDate` would route it to
+ * formatDistanceToNow and render an "in N minutes" string that reads as
+ * an age. Local to the agents list so no other `getFormattedDate`
  * consumer changes behavior.
  */
 export function formatAgentAge(timestampMs: number, nowMs: number = Date.now()): string {
   const ageMs = nowMs - timestampMs;
-  if (ageMs < 0 || ageMs > RELATIVE_AGE_LIMIT_DAYS * MS_PER_DAY) {
+  if (ageMs < 0) {
+    return formatDate(timestampMs);
+  }
+  if (ageMs > RELATIVE_AGE_LIMIT_DAYS * MS_PER_DAY) {
     return getFormattedDate(timestampMs);
   }
   if (ageMs < MS_PER_MINUTE) {

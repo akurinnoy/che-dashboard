@@ -11,7 +11,7 @@
  */
 
 import { formatAgentAge } from '@/components/AgentSpace/AgentsTable/age';
-import { getFormattedDate } from '@/services/helpers/dates';
+import { formatDate, getFormattedDate } from '@/services/helpers/dates';
 
 const NOW = new Date('2026-12-28T12:00:00Z').getTime();
 const MS_PER_MINUTE = 60_000;
@@ -43,7 +43,10 @@ describe('formatAgentAge', () => {
     expect(formatAgentAge(NOW - 8 * MS_PER_DAY, NOW)).toBe(getFormattedDate(NOW - 8 * MS_PER_DAY));
   });
 
-  test('falls back to the shared absolute format for a future timestamp', () => {
-    expect(formatAgentAge(NOW + MS_PER_MINUTE, NOW)).toBe(getFormattedDate(NOW + MS_PER_MINUTE));
+  test('renders the absolute format for a future timestamp', () => {
+    const future = NOW + MS_PER_MINUTE;
+    // clock skew must not read as a relative age ("in 1 minute")
+    expect(formatAgentAge(future, NOW)).toBe(formatDate(future));
+    expect(formatAgentAge(future, NOW)).not.toMatch(/^in /);
   });
 });
