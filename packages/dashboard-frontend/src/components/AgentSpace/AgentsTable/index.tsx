@@ -116,8 +116,10 @@ function getAge(devworkspace: devfileApi.DevWorkspace): string {
  * open behavior through the action callbacks.
  */
 const AgentsTable: React.FunctionComponent<Props> = ({ devworkspaces, actions }) => {
-  const buildActionItems = (devworkspace: devfileApi.DevWorkspace): IAction[] => {
-    const { status } = getAgentStatus(devworkspace, undefined);
+  const buildActionItems = (
+    devworkspace: devfileApi.DevWorkspace,
+    status: AgentStatus,
+  ): IAction[] => {
     return [
       {
         title: 'Start',
@@ -166,7 +168,7 @@ const AgentsTable: React.FunctionComponent<Props> = ({ devworkspaces, actions })
               <Td dataLabel="Age">{getAge(devworkspace)}</Td>
               <Td isActionCell>
                 <ActionsColumn
-                  items={buildActionItems(devworkspace)}
+                  items={buildActionItems(devworkspace, status.status)}
                   actionsToggle={({ isOpen, onToggle, toggleRef }) => (
                     <MenuToggle
                       ref={toggleRef}

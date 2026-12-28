@@ -51,7 +51,7 @@ import {
   AgentSandboxWatchHandle,
   subscribeAgentSandboxWatch,
 } from '@/services/agentSpace/agentSandboxWatch';
-import { getAgentStatus } from '@/services/agentSpace/status';
+import { AgentStatus, getAgentStatus } from '@/services/agentSpace/status';
 import {
   deleteAgentSandbox,
   getAgentSandbox,
@@ -413,7 +413,7 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
           >
             {AGENT_DETAILS_TABS.map(tab => (
               <Tab key={tab} eventKey={tab} title={AGENT_DETAILS_TAB_TITLES[tab]}>
-                {this.renderTabContent(tab)}
+                {this.renderTabContent(tab, status.status)}
               </Tab>
             ))}
           </Tabs>
@@ -436,8 +436,8 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
     );
   }
 
-  private renderTabContent(tab: AgentDetailsTab): React.ReactNode {
-    if (getAgentStatus(this.state.devworkspace, undefined).status === 'Starting') {
+  private renderTabContent(tab: AgentDetailsTab, status: AgentStatus): React.ReactNode {
+    if (status === 'Starting') {
       return tab === this.state.activeTabKey ? this.renderStartingPanel() : null;
     }
     switch (tab) {
