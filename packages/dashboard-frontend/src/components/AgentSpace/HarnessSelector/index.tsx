@@ -69,6 +69,7 @@ const HarnessSelector: React.FunctionComponent<Props> = ({
               toggle={(toggleRef: React.Ref<MenuToggleElement>) => (
                 <MenuToggle
                   id="agent-harness-toggle"
+                  aria-describedby="agent-harness-helper-text"
                   ref={toggleRef}
                   isFullWidth
                   isDisabled={!hasHarnesses}
@@ -96,7 +97,7 @@ const HarnessSelector: React.FunctionComponent<Props> = ({
             </Dropdown>
             <FormHelperText>
               <HelperText>
-                <HelperTextItem>
+                <HelperTextItem id="agent-harness-helper-text">
                   The agent CLI that runs in the sandbox. Its model keys come from an OpenShell
                   provider your administrator manages.
                 </HelperTextItem>

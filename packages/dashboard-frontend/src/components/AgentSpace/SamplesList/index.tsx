@@ -83,7 +83,7 @@ export class AgentSamplesList extends React.PureComponent<Props> {
           }}
         >
           <CardTitle component="h4" id={this.getCardTitleId(sample)}>
-            <CubeIcon /> {sample.title}
+            <CubeIcon aria-hidden="true" /> {sample.title}
           </CardTitle>
         </CardHeader>
         <CardBody>{sample.description}</CardBody>
