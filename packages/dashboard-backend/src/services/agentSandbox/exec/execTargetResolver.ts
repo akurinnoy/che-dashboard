@@ -102,10 +102,12 @@ export interface AgentSandboxExecTarget {
  * be reachable through the exec channel.
  *
  * Read failures are mapped to denial codes the client can present:
- * a forbidden DevWorkspace read is `forbidden`, a missing DevWorkspace is
- * `sandbox-not-found`, a missing pod is `sandbox-stopped` (the pod object
- * is created by the operator only while the sandbox runs), and a forbidden
- * pod read is `forbidden`. Any other read error propagates unchanged.
+ * an unauthorized DevWorkspace or pod read (401) is `unauthenticated`
+ * (the caller's credential was rejected), a forbidden DevWorkspace read
+ * is `forbidden`, a missing DevWorkspace is `sandbox-not-found`, a
+ * missing pod is `sandbox-stopped` (the pod object is created by the
+ * operator only while the sandbox runs), and a forbidden pod read is
+ * `forbidden`. Any other read error propagates unchanged.
  *
  * @param request the caller id and the namespace and name of the sandbox
  * @param reader the cluster reader bound to the caller's token
@@ -123,6 +125,12 @@ export async function resolveAgentSandboxExecTarget(
     devWorkspace = await reader.getDevWorkspace(namespace, sandboxName);
   } catch (error) {
     const statusCode = getErrorStatusCode(error);
+    if (statusCode === 401) {
+      throw new AgentSandboxExecDeniedError(
+        EXEC_DENIAL.UNAUTHENTICATED,
+        `Reading the agent sandbox "${sanitizeForErrorMessage(sandboxName)}" requires an authenticated session.`,
+      );
+    }
     if (statusCode === 403) {
       throw new AgentSandboxExecDeniedError(
         EXEC_DENIAL.FORBIDDEN,
@@ -161,6 +169,12 @@ export async function resolveAgentSandboxExecTarget(
     pod = await reader.getPod(namespace, podName);
   } catch (error) {
     const statusCode = getErrorStatusCode(error);
+    if (statusCode === 401) {
+      throw new AgentSandboxExecDeniedError(
+        EXEC_DENIAL.UNAUTHENTICATED,
+        `Reading the pod of the agent sandbox "${sanitizeForErrorMessage(sandboxName)}" requires an authenticated session.`,
+      );
+    }
     if (statusCode === 404) {
       throw new AgentSandboxExecDeniedError(
         EXEC_DENIAL.SANDBOX_STOPPED,
