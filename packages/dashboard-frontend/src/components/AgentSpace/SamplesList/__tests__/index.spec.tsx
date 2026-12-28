@@ -46,6 +46,12 @@ describe('AgentSamplesList', () => {
     ).toBeInTheDocument();
   });
 
+  test('renders the neutral sample-section subtitle', () => {
+    renderComponent();
+    expect(screen.getByText('Select a sample to create an agent.')).toBeInTheDocument();
+    expect(screen.queryByText('Select a sample to create your first agent.')).toBeNull();
+  });
+
   test('renders the sample description', () => {
     renderComponent();
     expect(
