@@ -235,7 +235,12 @@ describe('AgentSpaceDetails', () => {
   });
 
   it('should render the fallback dash for a missing overview value', async () => {
-    jest.mocked(getAgentSandbox).mockResolvedValue(buildEmptySandboxDevWorkspace());
+    // a starting agent renders the creating-sandbox panel instead of the
+    // overview, so the dash fallback is exercised on a stopped sandbox
+    jest.mocked(getAgentSandbox).mockResolvedValue({
+      ...buildEmptySandboxDevWorkspace(),
+      spec: { started: false, template: { components: [] } },
+    } as devfileApi.DevWorkspace);
 
     renderComponent(true);
 
@@ -250,6 +255,27 @@ describe('AgentSpaceDetails', () => {
       expect(group).toBeTruthy();
       expect(within(group as HTMLElement).getByText('—')).toBeInTheDocument();
     }
+  });
+
+  it('should show the creating-sandbox panel while the agent is starting', async () => {
+    jest.mocked(getAgentSandbox).mockResolvedValue(buildEmptySandboxDevWorkspace());
+
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Starting'),
+    );
+
+    const panel = screen.getByTestId('agent-starting-panel');
+    expect(panel).toBeInTheDocument();
+    expect(panel.querySelector('svg')).toBeTruthy();
+    expect(screen.getByTestId('agent-starting-headline')).toHaveTextContent(
+      'Creating OpenShell sandbox',
+    );
+    expect(screen.getByTestId('agent-starting-progress')).toHaveTextContent(
+      `Creating OpenShell sandbox ${agentName} via gateway…`,
+    );
+    expect(screen.queryByText('Repository')).toBeNull();
   });
 
   it('should switch to the tab locations of the Events, Agent, and Terminal tabs without extra api calls', async () => {

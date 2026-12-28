@@ -25,6 +25,7 @@ import {
   Label,
   PageSection,
   PageSectionVariants,
+  Spinner,
   Tab,
   Tabs,
   Title,
@@ -428,6 +429,9 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
   }
 
   private renderTabContent(tab: AgentDetailsTab): React.ReactNode {
+    if (getAgentStatus(this.state.devworkspace, undefined).status === 'Starting') {
+      return tab === this.state.activeTabKey ? this.renderStartingPanel() : null;
+    }
     switch (tab) {
       case 'overview':
         return this.renderOverviewTab();
@@ -486,6 +490,26 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
         agentName={this.props.agentName}
         command={tab === 'agent' ? 'agent' : 'shell'}
       />
+    );
+  }
+
+  /**
+   * The minimal Starting state: a single panel in the tab content area
+   * while the sandbox provisions — no state machine and no fake progress
+   * steps, just the spinner and the copy naming the sandbox.
+   */
+  private renderStartingPanel(): React.ReactElement {
+    const sandboxName = this.state.devworkspace?.metadata.name ?? this.props.agentName;
+    return (
+      <div data-testid="agent-starting-panel">
+        <Spinner size="lg" aria-label="Creating OpenShell sandbox" />
+        <Title headingLevel="h2" data-testid="agent-starting-headline">
+          Creating OpenShell sandbox
+        </Title>
+        <Content component="p" data-testid="agent-starting-progress">
+          Creating OpenShell sandbox {sandboxName} via gateway…
+        </Content>
+      </div>
     );
   }
 
