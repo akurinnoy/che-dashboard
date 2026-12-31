@@ -159,6 +159,8 @@ describe('AgentSpaceDetails', () => {
     expect(heading.parentElement).toHaveClass('headerTitle');
   });
 
+  // Source-pin: jsdom does not apply CSS modules, so this asserts the rule
+  // text, not layout behavior — accepted as a pin.
   it('should let the inline header row wrap for long agent names', () => {
     const css = fs.readFileSync(path.join(__dirname, '..', 'index.module.css'), 'utf-8');
     const headerRule = /\.headerTitle\s*\{[^}]*\}/.exec(css)?.[0] ?? '';

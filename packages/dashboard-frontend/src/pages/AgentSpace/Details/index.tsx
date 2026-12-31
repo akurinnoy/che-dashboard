@@ -232,6 +232,9 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
   }
 
   private requestAction(action: PendingAction): void {
+    if (!this.state.devworkspace) {
+      return;
+    }
     this.setState({ pendingAction: action, pendingDevworkspace: this.state.devworkspace });
   }
 
@@ -284,6 +287,9 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
   }
 
   private requestDelete(): void {
+    if (!this.state.devworkspace) {
+      return;
+    }
     this.setState({ pendingDeleteDevworkspace: this.state.devworkspace, deleteError: undefined });
   }
 
