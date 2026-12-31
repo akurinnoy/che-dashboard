@@ -87,7 +87,9 @@ class AgentImportFromGit extends React.PureComponent<Props, State> {
     return (
       <Panel>
         <PanelHeader>
-          <Title headingLevel="h3">Import from Git</Title>
+          <Title headingLevel="h2" size="lg">
+            Import from Git
+          </Title>
         </PanelHeader>
         <PanelMain>
           <PanelMainBody>
@@ -132,7 +134,9 @@ class AgentImportFromGit extends React.PureComponent<Props, State> {
                       </HelperTextItem>
                     ) : (
                       <HelperTextItem>
-                        Import an agent from a public HTTPS Git repository.
+                        {
+                          "Cloned inside the agent's OpenShell sandbox on launch, in user-devspaces."
+                        }
                       </HelperTextItem>
                     )}
                   </HelperText>

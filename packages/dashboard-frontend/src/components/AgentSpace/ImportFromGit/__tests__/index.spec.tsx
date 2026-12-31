@@ -46,9 +46,11 @@ describe('AgentImportFromGit', () => {
     jest.clearAllMocks();
   });
 
-  test('renders the Import from Git panel title', () => {
+  test('renders the Import from Git panel title as a level-2 heading', () => {
     renderComponent();
-    expect(screen.getByRole('heading', { name: 'Import from Git' })).toBeInTheDocument();
+    const heading = screen.getByRole('heading', { level: 2, name: 'Import from Git' });
+    expect(heading).toBeInTheDocument();
+    expect(heading).toHaveClass('pf-m-lg');
   });
 
   test('a valid HTTPS URL enables the create button and clicking it calls onCreate', () => {
@@ -102,7 +104,7 @@ describe('AgentImportFromGit', () => {
     typeLocation('   ');
     expect(screen.getByTestId('agent-create-and-open-button')).toBeDisabled();
     expect(
-      screen.getByText('Import an agent from a public HTTPS Git repository.'),
+      screen.getByText("Cloned inside the agent's OpenShell sandbox on launch, in user-devspaces."),
     ).toBeInTheDocument();
     expect(
       screen.queryByText('Only public HTTPS Git repository URLs are supported.'),

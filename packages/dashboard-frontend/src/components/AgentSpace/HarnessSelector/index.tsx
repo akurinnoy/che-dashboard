@@ -59,7 +59,9 @@ const HarnessSelector: React.FunctionComponent<Props> = ({
   return (
     <Panel>
       <PanelHeader>
-        <Title headingLevel="h3">Select a Harness</Title>
+        <Title headingLevel="h2" size="lg">
+          Select a Harness
+        </Title>
       </PanelHeader>
       <PanelMain>
         <PanelMainBody>

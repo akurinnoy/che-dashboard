@@ -95,7 +95,9 @@ export class AgentSamplesList extends React.PureComponent<Props> {
     return (
       <Panel>
         <PanelHeader>
-          <Title headingLevel="h3">Select a Sample</Title>
+          <Title headingLevel="h2" size="lg">
+            Select a Sample
+          </Title>
           <Content>
             <Content component="small">Select a sample to create an agent.</Content>
           </Content>

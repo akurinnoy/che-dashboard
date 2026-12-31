@@ -40,7 +40,9 @@ describe('AgentSamplesList', () => {
 
   test('renders the panel title and the sample title as headings', () => {
     renderComponent();
-    expect(screen.getByRole('heading', { name: 'Select a Sample' })).toBeInTheDocument();
+    const sectionHeading = screen.getByRole('heading', { level: 2, name: 'Select a Sample' });
+    expect(sectionHeading).toBeInTheDocument();
+    expect(sectionHeading).toHaveClass('pf-m-lg');
     expect(
       screen.getByRole('heading', { name: 'Universal Developer Agent Image' }),
     ).toBeInTheDocument();
