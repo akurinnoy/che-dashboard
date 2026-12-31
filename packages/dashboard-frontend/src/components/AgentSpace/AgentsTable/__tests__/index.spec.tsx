@@ -20,9 +20,10 @@ import getComponentRenderer, {
   within,
 } from '@/services/__mocks__/getComponentRenderer';
 import devfileApi from '@/services/devfileApi';
-import { getFormattedDate } from '@/services/helpers/dates';
+import { formatDate, getFormattedDate } from '@/services/helpers/dates';
 
 jest.mock('@/services/helpers/dates', () => ({
+  ...jest.requireActual('@/services/helpers/dates'),
   getFormattedDate: jest.fn((timestamp: number) => new Date(timestamp).toISOString()),
 }));
 
@@ -134,8 +135,6 @@ describe('AgentsTable', () => {
     const oldRow = screen.getByRole('row', { name: /agent-stopped-after-failure/ });
     expect(within(oldRow).getByText('2026-12-15T09:30:00.000Z')).toBeInTheDocument();
     expect(getFormattedDate).toHaveBeenCalledWith(new Date('2026-12-15T09:30:00.000Z').getTime());
-    // the relative age also exposes its absolute value through the formatter
-    expect(getFormattedDate).toHaveBeenCalledWith(new Date('2026-12-27T10:00:00.000Z').getTime());
 
     // an empty /sandbox agent carries no repository, provider, or creation
     // timestamp
@@ -146,9 +145,9 @@ describe('AgentsTable', () => {
     // of reaching the formatter: only the absolute-age agent reaches it
     const startingRow = screen.getByRole('row', { name: /agent-starting/ });
     expect(within(startingRow).getByText('—')).toBeInTheDocument();
-    // the old agent formats both its absolute age text and its title, the
-    // recent agent only its title
-    expect(getFormattedDate).toHaveBeenCalledTimes(3);
+    // only the old agent's absolute age text goes through getFormattedDate;
+    // the titles use the always-absolute formatDate
+    expect(getFormattedDate).toHaveBeenCalledTimes(1);
     expect(getFormattedDate).not.toHaveBeenCalledWith(NaN);
   });
 
@@ -169,16 +168,22 @@ describe('AgentsTable', () => {
   test('exposes the absolute timestamp of a relative age to assistive tech', () => {
     jest.useFakeTimers();
     jest.setSystemTime(new Date('2026-12-28T12:00:00Z'));
+    // a fresh agent: its visible age is relative, so the title must carry the
+    // always-absolute formatDate rendering instead of duplicating "ago" text
+    const freshTimestamp = new Date('2026-12-28T11:30:00Z');
+    runningAgent = {
+      ...runningAgent,
+      metadata: { ...runningAgent.metadata, creationTimestamp: freshTimestamp },
+    };
 
     renderComponent();
 
     const runningRow = screen.getByRole('row', { name: /agent-git/ });
-    const age = within(runningRow).getByText('1 day ago');
+    const age = within(runningRow).getByText('30 minutes ago');
     expect(age.tagName).toBe('TIME');
-    expect(age).toHaveAttribute('datetime', '2026-12-27T10:00:00.000Z');
-    // the title is the human-readable absolute time from the shared formatter
-    expect(getFormattedDate).toHaveBeenCalledWith(new Date('2026-12-27T10:00:00.000Z').getTime());
-    expect(age).toHaveAttribute('title', '2026-12-27T10:00:00.000Z');
+    expect(age).toHaveAttribute('datetime', freshTimestamp.toISOString());
+    expect(age).toHaveAttribute('title', formatDate(freshTimestamp));
+    expect(age.getAttribute('title')).not.toContain('ago');
   });
 
   test('renders exactly the Start, Stop, Delete kebab actions per row', () => {

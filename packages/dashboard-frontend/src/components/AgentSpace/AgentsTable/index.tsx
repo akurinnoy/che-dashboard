@@ -25,7 +25,7 @@ import {
   getHarnessDisplayName,
 } from '@/services/agentSpace/status';
 import devfileApi from '@/services/devfileApi';
-import { getFormattedDate } from '@/services/helpers/dates';
+import { formatDate } from '@/services/helpers/dates';
 
 export interface AgentsTableRowActions {
   onStart: (devworkspace: devfileApi.DevWorkspace) => void;
@@ -83,7 +83,7 @@ function getAge(devworkspace: devfileApi.DevWorkspace): AgentAge {
   return {
     text: formatAgentAge(createdMs),
     dateTime: new Date(createdMs).toISOString(),
-    absolute: getFormattedDate(createdMs),
+    absolute: formatDate(createdMs),
   };
 }
 
