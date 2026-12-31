@@ -70,7 +70,9 @@ export class AgentSamplesList extends React.PureComponent<Props> {
         onClick={() => this.handleSampleClick(sample)}
         onKeyDown={event => this.handleKeyDown(event, sample)}
         tabIndex={0}
+        role="button"
         aria-label={`Create agent from sample ${sample.title}`}
+        aria-disabled={this.props.isCreating}
         data-testid="agent-sample-card"
       >
         {/* PF v6: clickable-only cards require selectableActions with an aria label
@@ -82,6 +84,7 @@ export class AgentSamplesList extends React.PureComponent<Props> {
             selectableActionAriaLabelledby: this.getCardTitleId(sample),
             name: 'agent-sample-cards',
             isHidden: true,
+            selectableActionProps: { tabIndex: -1, 'aria-hidden': true },
           }}
         >
           <CardTitle component="h3" id={this.getCardTitleId(sample)}>
@@ -98,7 +101,6 @@ export class AgentSamplesList extends React.PureComponent<Props> {
             variant="secondary"
             component="span"
             aria-hidden="true"
-            tabIndex={-1}
             data-testid="agent-sample-card-cta"
           >
             Create agent

@@ -88,12 +88,32 @@ describe('AgentSamplesList', () => {
     expect(cta).toHaveTextContent('Create agent');
     expect(cta.tagName).toBe('SPAN');
     expect(cta).toHaveAttribute('aria-hidden', 'true');
-    expect(cta).toHaveAttribute('tabindex', '-1');
+    // a plain span is not tabbable; a negative tabindex would keep it
+    // script-focusable and contradict the aria-hidden intent
+    expect(cta).not.toHaveAttribute('tabindex');
     expect(cta.closest('.pf-v6-screen-reader')).toBeNull();
 
     fireEvent.click(cta);
     expect(onSampleClick).toHaveBeenCalledTimes(1);
     expect(onSampleClick).toHaveBeenCalledWith(AGENT_SAMPLES[0]);
+  });
+
+  test('exposes exactly one keyboard activation control per card', () => {
+    renderComponent();
+
+    const card = screen.getByTestId('agent-sample-card');
+    expect(card).toHaveAttribute('role', 'button');
+    expect(card).toHaveAttribute('tabindex', '0');
+
+    // the PF clickable action stays in the DOM for the card semantics but is
+    // inert: no second tab stop and no duplicate AT control
+    const clickableAction = card.querySelector('.pf-v6-c-card__clickable-action');
+    expect(clickableAction).not.toBeNull();
+    expect(clickableAction).toHaveAttribute('tabindex', '-1');
+    expect(clickableAction).toHaveAttribute('aria-hidden', 'true');
+
+    // the visible CTA is a mouse affordance only
+    expect(screen.getByTestId('agent-sample-card-cta')).not.toHaveAttribute('tabindex');
   });
 
   test('pressing Enter on the sample card calls onSampleClick', () => {
@@ -118,8 +138,9 @@ describe('AgentSamplesList', () => {
 
   test('renders the sample card as disabled while creating', () => {
     renderComponent({ isCreating: true });
-    expect(screen.getByTestId('agent-sample-card')).toHaveClass('pf-m-disabled');
-    expect(screen.getByRole('button', { name: /Universal Developer Agent/ })).toBeDisabled();
+    const card = screen.getByTestId('agent-sample-card');
+    expect(card).toHaveClass('pf-m-disabled');
+    expect(card).toHaveAttribute('aria-disabled', 'true');
   });
 
   test('labels the hidden clickable action with the card title', () => {
