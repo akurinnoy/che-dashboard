@@ -18,6 +18,8 @@ import {
 } from '@eclipse-che/common';
 import { CoreV1Event } from '@kubernetes/client-node';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import fs from 'fs';
+import path from 'path';
 import React from 'react';
 import { Provider } from 'react-redux';
 import { NavigateFunction } from 'react-router-dom';
@@ -157,6 +159,13 @@ describe('AgentSpaceDetails', () => {
     expect(heading.parentElement).toHaveClass('headerTitle');
   });
 
+  it('should let the inline header row wrap for long agent names', () => {
+    const css = fs.readFileSync(path.join(__dirname, '..', 'index.module.css'), 'utf-8');
+    const headerRule = /\.headerTitle\s*\{[^}]*\}/.exec(css)?.[0] ?? '';
+
+    expect(headerRule).toContain('flex-wrap: wrap');
+  });
+
   it('should show the failure reason under the badge when the status has a reason', async () => {
     jest.mocked(getAgentSandbox).mockResolvedValue(buildFailedDevWorkspace());
 
@@ -257,6 +266,22 @@ describe('AgentSpaceDetails', () => {
     const digest = screen.getByText(image);
     expect(digest.tagName).toBe('CODE');
     expect(digest).toHaveClass('imageDigest');
+  });
+
+  it('should render a missing image digest as a plain placeholder', async () => {
+    jest.mocked(getAgentSandbox).mockResolvedValue({
+      ...buildStartingDevWorkspace(),
+      spec: { started: false, template: { components: [] } },
+    } as devfileApi.DevWorkspace);
+
+    renderComponent(true);
+
+    await waitFor(() => expect(screen.getByText('Image digest')).toBeInTheDocument());
+
+    const group = screen.getByText('Image digest').closest('div');
+    expect(group).toBeTruthy();
+    const placeholder = within(group as HTMLElement).getByText('—');
+    expect(placeholder.tagName).not.toBe('CODE');
   });
 
   it('should render the honest policy value from the exported constant', async () => {
@@ -488,11 +513,11 @@ describe('AgentSpaceDetails', () => {
     expect(screen.getByTestId('agent-details-error')).toHaveTextContent(
       'Failed to fetch the agent sandbox.',
     );
-    // with no DevWorkspace the derived status is Stopped, so the gating is
-    // status-based only: Start and Delete are available, Stop is not
-    expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled();
+    // the fetch failed, so no DevWorkspace is loaded and every action is an
+    // inert no-op: the unknown-state guard disables all three
+    expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Stop' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Delete' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
   });
 
   it('should gate the action buttons on the derived status while the sandbox loads', async () => {
@@ -505,11 +530,11 @@ describe('AgentSpaceDetails', () => {
 
     renderComponent(true);
 
-    // the derived status is Stopped until the fetch resolves, so the
-    // status-based gating already enables Start and Delete
-    expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled();
+    // without a loaded DevWorkspace every action is an inert no-op, so the
+    // unknown-state guard disables all three regardless of the derived status
+    expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Stop' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Delete' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
 
     await act(async () => {
       resolveFetch(buildDevWorkspace());
@@ -552,6 +577,20 @@ describe('AgentSpaceDetails', () => {
       expect(screen.getByTestId('agent-details-delete-button')).toBeEnabled();
     },
   );
+
+  it('should not open a confirmation dialog from a disabled header action', async () => {
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running'),
+    );
+
+    const startButton = screen.getByRole('button', { name: 'Start' });
+    expect(startButton).toBeDisabled();
+    fireEvent.click(startButton);
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
 
   it('should ignore the fetch result when the watch already delivered an update', async () => {
     let resolveFetch: (devworkspace: devfileApi.DevWorkspace) => void = () => undefined;

@@ -390,7 +390,7 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
             <Button
               data-testid="agent-details-start-button"
               variant="secondary"
-              isDisabled={!canStartAgent(status.status)}
+              isDisabled={!devworkspace || !canStartAgent(status.status)}
               onClick={() => this.requestAction('start')}
             >
               Start
@@ -398,7 +398,7 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
             <Button
               data-testid="agent-details-stop-button"
               variant="secondary"
-              isDisabled={!canStopAgent(status.status)}
+              isDisabled={!devworkspace || !canStopAgent(status.status)}
               onClick={() => this.requestAction('stop')}
             >
               Stop
@@ -408,6 +408,7 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
               variant="secondary"
               isDanger
               icon={<TrashIcon />}
+              isDisabled={!devworkspace}
               onClick={() => this.requestDelete()}
             >
               Delete
@@ -534,6 +535,7 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
 
   private renderOverviewTab(): React.ReactElement {
     const { devworkspace } = this.state;
+    const image = getSandboxImage(devworkspace);
 
     return (
       <DescriptionList isHorizontal>
@@ -558,7 +560,7 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
         <DescriptionListGroup>
           <DescriptionListTerm>Image digest</DescriptionListTerm>
           <DescriptionListDescription>
-            <code className={styles.imageDigest}>{getSandboxImage(devworkspace)}</code>
+            {image === EMPTY_VALUE ? image : <code className={styles.imageDigest}>{image}</code>}
           </DescriptionListDescription>
         </DescriptionListGroup>
         <DescriptionListGroup>

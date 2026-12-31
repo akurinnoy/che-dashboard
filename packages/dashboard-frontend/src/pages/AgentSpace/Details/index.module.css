@@ -12,6 +12,7 @@
 
 .headerTitle {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--pf-t--global--spacer--sm);
   align-items: center;
 }
