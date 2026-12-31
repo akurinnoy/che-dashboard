@@ -27,16 +27,12 @@ import {
 import { logger } from '@/utils/logger';
 
 jest.mock('@/utils/logger', () => ({
+  ...jest.requireActual('@/utils/logger'),
   logger: {
-    debug: jest.fn(),
+    ...jest.requireActual('@/utils/logger').logger,
     error: jest.fn(),
-    fatal: jest.fn(),
-    info: jest.fn(),
-    trace: jest.fn(),
     warn: jest.fn(),
   },
-  stream: jest.fn(),
-  updateLogLevel: jest.fn(),
 }));
 
 const CALLER_ID = 'user-1';
