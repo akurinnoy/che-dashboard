@@ -88,6 +88,7 @@ describe('AgentSamplesList', () => {
     expect(cta).toHaveTextContent('Create agent');
     expect(cta.tagName).toBe('SPAN');
     expect(cta).toHaveAttribute('aria-hidden', 'true');
+    expect(cta).toHaveAttribute('tabindex', '-1');
     expect(cta.closest('.pf-v6-screen-reader')).toBeNull();
 
     fireEvent.click(cta);

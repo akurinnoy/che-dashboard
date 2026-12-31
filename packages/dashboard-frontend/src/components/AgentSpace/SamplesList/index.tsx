@@ -11,6 +11,7 @@
  */
 
 import {
+  Button,
   Card,
   CardBody,
   CardFooter,
@@ -90,16 +91,18 @@ export class AgentSamplesList extends React.PureComponent<Props> {
         <CardBody>{sample.description}</CardBody>
         <CardFooter>
           {/* The card itself is the accessible control (selectable action +
-              Enter/Space); this visible CTA is a mouse affordance only. It is
-              a non-interactive span so there is no focusable aria-hidden
-              control, and clicks bubble up to the card. */}
-          <span
-            className="pf-v6-c-button pf-m-secondary"
+              Enter/Space); this visible CTA is a mouse affordance only. The
+              Button renders as a non-interactive span so there is no focusable
+              aria-hidden control, and clicks bubble up to the card. */}
+          <Button
+            variant="secondary"
+            component="span"
             aria-hidden="true"
+            tabIndex={-1}
             data-testid="agent-sample-card-cta"
           >
             Create agent
-          </span>
+          </Button>
         </CardFooter>
       </Card>
     ));
