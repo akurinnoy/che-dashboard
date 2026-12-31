@@ -14,13 +14,14 @@ import { AGENT_SANDBOX_PROVIDER_ATTRIBUTE } from '@eclipse-che/common';
 import React from 'react';
 
 import AgentsTable, { AgentsTableRowActions } from '@/components/AgentSpace/AgentsTable';
+import { formatAbsoluteDate } from '@/components/AgentSpace/AgentsTable/age';
 import getComponentRenderer, {
   fireEvent,
   screen,
   within,
 } from '@/services/__mocks__/getComponentRenderer';
 import devfileApi from '@/services/devfileApi';
-import { formatDate, getFormattedDate } from '@/services/helpers/dates';
+import { getFormattedDate } from '@/services/helpers/dates';
 
 jest.mock('@/services/helpers/dates', () => ({
   ...jest.requireActual('@/services/helpers/dates'),
@@ -165,11 +166,12 @@ describe('AgentsTable', () => {
     expect(within(runningRow).getByText('4 hours ago')).toBeInTheDocument();
   });
 
-  test('exposes the absolute timestamp of a relative age to assistive tech', () => {
+  test('exposes the relative and absolute age to assistive tech', () => {
     jest.useFakeTimers();
     jest.setSystemTime(new Date('2026-12-28T12:00:00Z'));
-    // a fresh agent: its visible age is relative, so the title must carry the
-    // always-absolute formatDate rendering instead of duplicating "ago" text
+    // a fresh agent: its visible age is relative, so the title and the
+    // visually-hidden text must carry the always-absolute rendering instead
+    // of duplicating "ago" text
     const freshTimestamp = new Date('2026-12-28T11:30:00Z');
     runningAgent = {
       ...runningAgent,
@@ -179,11 +181,17 @@ describe('AgentsTable', () => {
     renderComponent();
 
     const runningRow = screen.getByRole('row', { name: /agent-git/ });
-    const age = within(runningRow).getByText('30 minutes ago');
-    expect(age.tagName).toBe('TIME');
+    const age = within(runningRow).getByRole('time');
     expect(age).toHaveAttribute('datetime', freshTimestamp.toISOString());
-    expect(age).toHaveAttribute('title', formatDate(freshTimestamp));
+    expect(age).toHaveAttribute('title', formatAbsoluteDate(freshTimestamp.getTime()));
     expect(age.getAttribute('title')).not.toContain('ago');
+    // the accessible content carries both the relative text and the
+    // year-bearing absolute from the visually-hidden span
+    expect(age).toHaveTextContent('30 minutes ago');
+    expect(age).toHaveTextContent(formatAbsoluteDate(freshTimestamp.getTime()));
+    const srAbsolute = within(age).getByText(formatAbsoluteDate(freshTimestamp.getTime()));
+    expect(srAbsolute).toHaveClass('pf-v6-screen-reader');
+    expect(srAbsolute).not.toHaveAttribute('aria-hidden');
   });
 
   test('renders exactly the Start, Stop, Delete kebab actions per row', () => {

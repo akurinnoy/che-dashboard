@@ -15,7 +15,7 @@ import { EllipsisVIcon } from '@patternfly/react-icons';
 import { ActionsColumn, IAction, Table, Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table';
 import React from 'react';
 
-import { formatAgentAge } from '@/components/AgentSpace/AgentsTable/age';
+import { formatAbsoluteDate, formatAgentAge } from '@/components/AgentSpace/AgentsTable/age';
 import {
   AgentStatus,
   canStartAgent,
@@ -25,7 +25,6 @@ import {
   getHarnessDisplayName,
 } from '@/services/agentSpace/status';
 import devfileApi from '@/services/devfileApi';
-import { formatDate } from '@/services/helpers/dates';
 
 export interface AgentsTableRowActions {
   onStart: (devworkspace: devfileApi.DevWorkspace) => void;
@@ -83,7 +82,7 @@ function getAge(devworkspace: devfileApi.DevWorkspace): AgentAge {
   return {
     text: formatAgentAge(createdMs),
     dateTime: new Date(createdMs).toISOString(),
-    absolute: formatDate(createdMs),
+    absolute: formatAbsoluteDate(createdMs),
   };
 }
 
@@ -94,7 +93,7 @@ function renderAge(devworkspace: devfileApi.DevWorkspace): React.ReactNode {
   }
   return (
     <time dateTime={dateTime} title={absolute}>
-      {text}
+      {text} <span className="pf-v6-screen-reader">{absolute}</span>
     </time>
   );
 }

@@ -10,7 +10,21 @@
  *   Red Hat, Inc. - initial API and implementation
  */
 
+import { format } from 'date-fns';
+
 import { formatDate, getFormattedDate } from '@/services/helpers/dates';
+
+/**
+ * The always-absolute, year-bearing rendering of an age timestamp, used for
+ * the age cell's title and screen-reader text.
+ *
+ * Local to the agents list on purpose: the shared `formatDate` omits the year,
+ * and `getFormattedDate` renders relative text within one hour — the trap that
+ * made fresh-agent titles duplicate the visible relative age.
+ */
+export function formatAbsoluteDate(timestampMs: number): string {
+  return format(timestampMs, 'MMM dd, yyyy, h:mm aaaa');
+}
 
 // The relative-age window of the agents list: within it an age renders as
 // "N minutes/hours/days ago", beyond it the shared absolute format returns.
