@@ -11,7 +11,6 @@
  */
 
 import {
-  Button,
   Card,
   CardBody,
   CardFooter,
@@ -84,23 +83,23 @@ export class AgentSamplesList extends React.PureComponent<Props> {
             isHidden: true,
           }}
         >
-          <CardTitle component="h4" id={this.getCardTitleId(sample)}>
+          <CardTitle component="h3" id={this.getCardTitleId(sample)}>
             <CubeIcon aria-hidden="true" /> {sample.title}
           </CardTitle>
         </CardHeader>
         <CardBody>{sample.description}</CardBody>
         <CardFooter>
           {/* The card itself is the accessible control (selectable action +
-              Enter/Space); this visible CTA is a mouse affordance only, so it
-              stays out of the tab order and the accessibility tree. */}
-          <Button
-            variant="secondary"
-            tabIndex={-1}
+              Enter/Space); this visible CTA is a mouse affordance only. It is
+              a non-interactive span so there is no focusable aria-hidden
+              control, and clicks bubble up to the card. */}
+          <span
+            className="pf-v6-c-button pf-m-secondary"
             aria-hidden="true"
             data-testid="agent-sample-card-cta"
           >
             Create agent
-          </Button>
+          </span>
         </CardFooter>
       </Card>
     ));

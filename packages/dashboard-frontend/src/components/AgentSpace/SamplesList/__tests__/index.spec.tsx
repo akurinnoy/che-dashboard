@@ -44,7 +44,7 @@ describe('AgentSamplesList', () => {
     expect(sectionHeading).toBeInTheDocument();
     expect(sectionHeading).toHaveClass('pf-m-lg');
     expect(
-      screen.getByRole('heading', { name: 'Universal Developer Agent Image' }),
+      screen.getByRole('heading', { level: 3, name: 'Universal Developer Agent Image' }),
     ).toBeInTheDocument();
   });
 
@@ -86,6 +86,8 @@ describe('AgentSamplesList', () => {
     const cta = screen.getByTestId('agent-sample-card-cta');
     expect(cta).toBeVisible();
     expect(cta).toHaveTextContent('Create agent');
+    expect(cta.tagName).toBe('SPAN');
+    expect(cta).toHaveAttribute('aria-hidden', 'true');
     expect(cta.closest('.pf-v6-screen-reader')).toBeNull();
 
     fireEvent.click(cta);
