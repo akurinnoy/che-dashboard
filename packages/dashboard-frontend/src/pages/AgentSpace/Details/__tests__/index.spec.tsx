@@ -249,6 +249,16 @@ describe('AgentSpaceDetails', () => {
     expect(screen.getByText(expectedCreationTime)).toBeInTheDocument();
   });
 
+  it('should render the image digest as a wrapping code element', async () => {
+    renderComponent(true);
+
+    await waitFor(() => expect(screen.getByText(image)).toBeInTheDocument());
+
+    const digest = screen.getByText(image);
+    expect(digest.tagName).toBe('CODE');
+    expect(digest).toHaveClass('imageDigest');
+  });
+
   it('should render the honest policy value from the exported constant', async () => {
     renderComponent(true);
 

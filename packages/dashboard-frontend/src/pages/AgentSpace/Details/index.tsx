@@ -557,7 +557,9 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
         </DescriptionListGroup>
         <DescriptionListGroup>
           <DescriptionListTerm>Image digest</DescriptionListTerm>
-          <DescriptionListDescription>{getSandboxImage(devworkspace)}</DescriptionListDescription>
+          <DescriptionListDescription>
+            <code className={styles.imageDigest}>{getSandboxImage(devworkspace)}</code>
+          </DescriptionListDescription>
         </DescriptionListGroup>
         <DescriptionListGroup>
           <DescriptionListTerm>Policy</DescriptionListTerm>

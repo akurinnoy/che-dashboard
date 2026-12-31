@@ -15,3 +15,7 @@
   gap: var(--pf-t--global--spacer--sm);
   align-items: center;
 }
+
+.imageDigest {
+  overflow-wrap: anywhere;
+}
