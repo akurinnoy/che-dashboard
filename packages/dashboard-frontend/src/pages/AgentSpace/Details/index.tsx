@@ -41,6 +41,7 @@ import { getRepositoryUrl, getStatusLabelProps } from '@/components/AgentSpace/A
 import DeleteAgentModal from '@/components/AgentSpace/DeleteAgentModal';
 import SandboxTerminal from '@/components/AgentSpace/SandboxTerminal';
 import Head from '@/components/Head';
+import { isSandboxRequestable } from '@/pages/AgentSpace/Details/guards';
 import styles from '@/pages/AgentSpace/Details/index.module.css';
 import {
   AgentSandboxWatchHandle,
@@ -232,7 +233,7 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
   }
 
   private requestAction(action: PendingAction): void {
-    if (!this.state.devworkspace) {
+    if (!isSandboxRequestable(this.state.devworkspace)) {
       return;
     }
     this.setState({ pendingAction: action, pendingDevworkspace: this.state.devworkspace });
@@ -287,7 +288,7 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
   }
 
   private requestDelete(): void {
-    if (!this.state.devworkspace) {
+    if (!isSandboxRequestable(this.state.devworkspace)) {
       return;
     }
     this.setState({ pendingDeleteDevworkspace: this.state.devworkspace, deleteError: undefined });

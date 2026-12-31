@@ -25,6 +25,7 @@ import { Provider } from 'react-redux';
 import { NavigateFunction } from 'react-router-dom';
 
 import AgentSpaceDetails, { DEFAULT_POLICY } from '@/pages/AgentSpace/Details';
+import { isSandboxRequestable } from '@/pages/AgentSpace/Details/guards';
 import { ROUTE } from '@/Routes';
 import { subscribeAgentSandboxWatch } from '@/services/agentSpace/agentSandboxWatch';
 import {
@@ -48,6 +49,10 @@ jest.mock('@/services/backend-client/agentSandboxApi', () => ({
 
 jest.mock('@/services/backend-client/eventsApi', () => ({
   fetchEvents: jest.fn(),
+}));
+
+jest.mock('@/pages/AgentSpace/Details/guards', () => ({
+  isSandboxRequestable: jest.fn(() => true),
 }));
 
 const unsubscribeMock = jest.fn();
@@ -109,6 +114,7 @@ describe('AgentSpaceDetails', () => {
   beforeEach(() => {
     mockTerminalLifecycle.length = 0;
     navigateMock.mockClear();
+    jest.mocked(isSandboxRequestable).mockReturnValue(true);
     jest.mocked(subscribeAgentSandboxWatch).mockClear();
     jest.mocked(subscribeAgentSandboxWatch).mockReturnValue({ unsubscribe: unsubscribeMock });
     unsubscribeMock.mockClear();
@@ -590,6 +596,34 @@ describe('AgentSpaceDetails', () => {
     const startButton = screen.getByRole('button', { name: 'Start' });
     expect(startButton).toBeDisabled();
     fireEvent.click(startButton);
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('should not open the start/stop dialog when the guard refuses', async () => {
+    jest.mocked(isSandboxRequestable).mockReturnValue(false);
+
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running'),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('should not open the delete dialog when the guard refuses', async () => {
+    jest.mocked(isSandboxRequestable).mockReturnValue(false);
+
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running'),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
 
     expect(screen.queryByRole('dialog')).toBeNull();
   });
