@@ -144,6 +144,19 @@ describe('AgentSpaceDetails', () => {
     expect(screen.queryByTestId('agent-status-reason')).toBeNull();
   });
 
+  it('should render the status badge inline with the agent name', async () => {
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running'),
+    );
+
+    const heading = screen.getByRole('heading', { level: 1 });
+    const badge = screen.getByTestId('agent-details-status-badge');
+    expect(heading.parentElement).toBe(badge.parentElement);
+    expect(heading.parentElement).toHaveClass('headerTitle');
+  });
+
   it('should show the failure reason under the badge when the status has a reason', async () => {
     jest.mocked(getAgentSandbox).mockResolvedValue(buildFailedDevWorkspace());
 
@@ -212,6 +225,7 @@ describe('AgentSpaceDetails', () => {
     // with danger styling: no outline prop exists on Button
     expect(deleteButton.className).toContain('pf-m-secondary');
     expect(deleteButton.className).toContain('pf-m-danger');
+    expect(deleteButton.querySelector('svg')).toBeTruthy();
   });
 
   it('should render the read-only overview entries', async () => {
@@ -303,9 +317,28 @@ describe('AgentSpaceDetails', () => {
       'Creating OpenShell sandbox',
     );
     expect(screen.getByTestId('agent-starting-progress')).toHaveTextContent(
-      `Creating OpenShell sandbox ${agentName} via gateway…`,
+      `Creating OpenShell sandbox ${agentName} via gateway...`,
     );
     expect(screen.queryByText('Repository')).toBeNull();
+  });
+
+  it('should expose the starting panel as a status live region', async () => {
+    jest.mocked(getAgentSandbox).mockResolvedValue(buildStartingDevWorkspace());
+
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Starting'),
+    );
+
+    const panel = screen.getByTestId('agent-starting-panel');
+    expect(panel).toHaveAttribute('role', 'status');
+    expect(within(panel).getByTestId('agent-starting-headline')).toHaveTextContent(
+      'Creating OpenShell sandbox',
+    );
+    expect(within(panel).getByTestId('agent-starting-progress')).toHaveTextContent(
+      `Creating OpenShell sandbox ${agentName} via gateway...`,
+    );
   });
 
   it('should switch to the tab locations of the Events, Agent, and Terminal tabs without extra api calls', async () => {
@@ -445,12 +478,14 @@ describe('AgentSpaceDetails', () => {
     expect(screen.getByTestId('agent-details-error')).toHaveTextContent(
       'Failed to fetch the agent sandbox.',
     );
-    expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled();
+    // with no DevWorkspace the derived status is Stopped, so the gating is
+    // status-based only: Start and Delete are available, Stop is not
+    expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Stop' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeEnabled();
   });
 
-  it('should disable the action buttons until the sandbox is loaded and gate them on the status after', async () => {
+  it('should gate the action buttons on the derived status while the sandbox loads', async () => {
     let resolveFetch: (devworkspace: devfileApi.DevWorkspace) => void = () => undefined;
     jest.mocked(getAgentSandbox).mockReturnValue(
       new Promise<devfileApi.DevWorkspace>(resolve => {
@@ -460,9 +495,11 @@ describe('AgentSpaceDetails', () => {
 
     renderComponent(true);
 
-    expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled();
+    // the derived status is Stopped until the fetch resolves, so the
+    // status-based gating already enables Start and Delete
+    expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Stop' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeEnabled();
 
     await act(async () => {
       resolveFetch(buildDevWorkspace());

@@ -30,6 +30,7 @@ import {
   Tabs,
   Title,
 } from '@patternfly/react-core';
+import { TrashIcon } from '@patternfly/react-icons';
 import React from 'react';
 import { connect, ConnectedProps } from 'react-redux';
 import { NavigateFunction } from 'react-router-dom';
@@ -40,6 +41,7 @@ import { getRepositoryUrl, getStatusLabelProps } from '@/components/AgentSpace/A
 import DeleteAgentModal from '@/components/AgentSpace/DeleteAgentModal';
 import SandboxTerminal from '@/components/AgentSpace/SandboxTerminal';
 import Head from '@/components/Head';
+import styles from '@/pages/AgentSpace/Details/index.module.css';
 import {
   AgentSandboxWatchHandle,
   subscribeAgentSandboxWatch,
@@ -366,10 +368,12 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
             </BreadcrumbItem>
             <BreadcrumbItem isActive>{agentName}</BreadcrumbItem>
           </Breadcrumb>
-          <Title headingLevel="h1">{agentName}</Title>
-          <Label {...getStatusLabelProps(status.status)} data-testid="agent-details-status-badge">
-            {status.label}
-          </Label>
+          <div className={styles.headerTitle}>
+            <Title headingLevel="h1">{agentName}</Title>
+            <Label {...getStatusLabelProps(status.status)} data-testid="agent-details-status-badge">
+              {status.label}
+            </Label>
+          </div>
           {status.reason ? <div data-testid="agent-status-reason">{status.reason}</div> : null}
           {isStaleNamespace ? (
             <Alert
@@ -386,7 +390,7 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
             <Button
               data-testid="agent-details-start-button"
               variant="secondary"
-              isDisabled={!devworkspace || !canStartAgent(status.status)}
+              isDisabled={!canStartAgent(status.status)}
               onClick={() => this.requestAction('start')}
             >
               Start
@@ -394,7 +398,7 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
             <Button
               data-testid="agent-details-stop-button"
               variant="secondary"
-              isDisabled={!devworkspace || !canStopAgent(status.status)}
+              isDisabled={!canStopAgent(status.status)}
               onClick={() => this.requestAction('stop')}
             >
               Stop
@@ -403,7 +407,7 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
               data-testid="agent-details-delete-button"
               variant="secondary"
               isDanger
-              isDisabled={!devworkspace}
+              icon={<TrashIcon />}
               onClick={() => this.requestDelete()}
             >
               Delete
@@ -522,7 +526,7 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
           Creating OpenShell sandbox
         </Title>
         <Content component="p" data-testid="agent-starting-progress">
-          Creating OpenShell sandbox {sandboxName} via gateway…
+          Creating OpenShell sandbox {sandboxName} via gateway...
         </Content>
       </div>
     );
