@@ -80,6 +80,19 @@ describe('AgentSamplesList', () => {
     expect(AGENT_SAMPLES[0].location).toBeUndefined();
   });
 
+  test('renders a visible CTA affordance that activates the sample', () => {
+    renderComponent();
+
+    const cta = screen.getByTestId('agent-sample-card-cta');
+    expect(cta).toBeVisible();
+    expect(cta).toHaveTextContent('Create agent');
+    expect(cta.closest('.pf-v6-screen-reader')).toBeNull();
+
+    fireEvent.click(cta);
+    expect(onSampleClick).toHaveBeenCalledTimes(1);
+    expect(onSampleClick).toHaveBeenCalledWith(AGENT_SAMPLES[0]);
+  });
+
   test('pressing Enter on the sample card calls onSampleClick', () => {
     renderComponent();
     fireEvent.keyDown(screen.getByTestId('agent-sample-card'), { key: 'Enter' });

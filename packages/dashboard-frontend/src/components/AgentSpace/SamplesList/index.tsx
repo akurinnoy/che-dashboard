@@ -11,8 +11,10 @@
  */
 
 import {
+  Button,
   Card,
   CardBody,
+  CardFooter,
   CardHeader,
   CardTitle,
   Content,
@@ -87,6 +89,19 @@ export class AgentSamplesList extends React.PureComponent<Props> {
           </CardTitle>
         </CardHeader>
         <CardBody>{sample.description}</CardBody>
+        <CardFooter>
+          {/* The card itself is the accessible control (selectable action +
+              Enter/Space); this visible CTA is a mouse affordance only, so it
+              stays out of the tab order and the accessibility tree. */}
+          <Button
+            variant="secondary"
+            tabIndex={-1}
+            aria-hidden="true"
+            data-testid="agent-sample-card-cta"
+          >
+            Create agent
+          </Button>
+        </CardFooter>
       </Card>
     ));
   }
