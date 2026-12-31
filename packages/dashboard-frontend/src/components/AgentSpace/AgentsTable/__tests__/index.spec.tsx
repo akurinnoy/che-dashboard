@@ -162,6 +162,19 @@ describe('AgentsTable', () => {
     expect(within(runningRow).getByText('4 hours ago')).toBeInTheDocument();
   });
 
+  test('exposes the absolute timestamp of a relative age to assistive tech', () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-12-28T12:00:00Z'));
+
+    renderComponent();
+
+    const runningRow = screen.getByRole('row', { name: /agent-git/ });
+    const age = within(runningRow).getByText('1 day ago');
+    expect(age.tagName).toBe('TIME');
+    expect(age).toHaveAttribute('datetime', '2026-12-27T10:00:00.000Z');
+    expect(age).toHaveAttribute('title', '2026-12-27T10:00:00.000Z');
+  });
+
   test('renders exactly the Start, Stop, Delete kebab actions per row', () => {
     renderComponent();
 

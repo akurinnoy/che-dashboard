@@ -64,16 +64,33 @@ export function getRepositoryUrl(devworkspace: devfileApi.DevWorkspace): string 
   return typeof repositoryUrl === 'string' && repositoryUrl !== '' ? repositoryUrl : EMPTY_VALUE;
 }
 
-function getAge(devworkspace: devfileApi.DevWorkspace): string {
+interface AgentAge {
+  text: string;
+  dateTime: string | undefined;
+}
+
+function getAge(devworkspace: devfileApi.DevWorkspace): AgentAge {
   const created = devworkspace.metadata.creationTimestamp;
   if (!created) {
-    return EMPTY_VALUE;
+    return { text: EMPTY_VALUE, dateTime: undefined };
   }
   const createdMs = new Date(created).getTime();
   if (Number.isNaN(createdMs)) {
-    return EMPTY_VALUE;
+    return { text: EMPTY_VALUE, dateTime: undefined };
   }
-  return formatAgentAge(createdMs);
+  return { text: formatAgentAge(createdMs), dateTime: new Date(createdMs).toISOString() };
+}
+
+function renderAge(devworkspace: devfileApi.DevWorkspace): React.ReactNode {
+  const { text, dateTime } = getAge(devworkspace);
+  if (dateTime === undefined) {
+    return text;
+  }
+  return (
+    <time dateTime={dateTime} title={dateTime}>
+      {text}
+    </time>
+  );
 }
 
 /**
@@ -132,7 +149,7 @@ const AgentsTable: React.FunctionComponent<Props> = ({ devworkspaces, actions })
               </Td>
               <Td dataLabel="Repository">{getRepositoryUrl(devworkspace)}</Td>
               <Td dataLabel="Harness">{getHarnessDisplayName(devworkspace)}</Td>
-              <Td dataLabel="Age">{getAge(devworkspace)}</Td>
+              <Td dataLabel="Age">{renderAge(devworkspace)}</Td>
               <Td isActionCell>
                 <ActionsColumn
                   items={buildActionItems(devworkspace, status.status)}
