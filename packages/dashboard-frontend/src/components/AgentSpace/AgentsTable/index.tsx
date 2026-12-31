@@ -25,6 +25,7 @@ import {
   getHarnessDisplayName,
 } from '@/services/agentSpace/status';
 import devfileApi from '@/services/devfileApi';
+import { getFormattedDate } from '@/services/helpers/dates';
 
 export interface AgentsTableRowActions {
   onStart: (devworkspace: devfileApi.DevWorkspace) => void;
@@ -67,27 +68,32 @@ export function getRepositoryUrl(devworkspace: devfileApi.DevWorkspace): string 
 interface AgentAge {
   text: string;
   dateTime: string | undefined;
+  absolute: string | undefined;
 }
 
 function getAge(devworkspace: devfileApi.DevWorkspace): AgentAge {
   const created = devworkspace.metadata.creationTimestamp;
   if (!created) {
-    return { text: EMPTY_VALUE, dateTime: undefined };
+    return { text: EMPTY_VALUE, dateTime: undefined, absolute: undefined };
   }
   const createdMs = new Date(created).getTime();
   if (Number.isNaN(createdMs)) {
-    return { text: EMPTY_VALUE, dateTime: undefined };
+    return { text: EMPTY_VALUE, dateTime: undefined, absolute: undefined };
   }
-  return { text: formatAgentAge(createdMs), dateTime: new Date(createdMs).toISOString() };
+  return {
+    text: formatAgentAge(createdMs),
+    dateTime: new Date(createdMs).toISOString(),
+    absolute: getFormattedDate(createdMs),
+  };
 }
 
 function renderAge(devworkspace: devfileApi.DevWorkspace): React.ReactNode {
-  const { text, dateTime } = getAge(devworkspace);
-  if (dateTime === undefined) {
+  const { text, dateTime, absolute } = getAge(devworkspace);
+  if (dateTime === undefined || absolute === undefined) {
     return text;
   }
   return (
-    <time dateTime={dateTime} title={dateTime}>
+    <time dateTime={dateTime} title={absolute}>
       {text}
     </time>
   );

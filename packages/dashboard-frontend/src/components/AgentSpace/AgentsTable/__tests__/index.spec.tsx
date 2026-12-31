@@ -134,6 +134,8 @@ describe('AgentsTable', () => {
     const oldRow = screen.getByRole('row', { name: /agent-stopped-after-failure/ });
     expect(within(oldRow).getByText('2026-12-15T09:30:00.000Z')).toBeInTheDocument();
     expect(getFormattedDate).toHaveBeenCalledWith(new Date('2026-12-15T09:30:00.000Z').getTime());
+    // the relative age also exposes its absolute value through the formatter
+    expect(getFormattedDate).toHaveBeenCalledWith(new Date('2026-12-27T10:00:00.000Z').getTime());
 
     // an empty /sandbox agent carries no repository, provider, or creation
     // timestamp
@@ -144,7 +146,9 @@ describe('AgentsTable', () => {
     // of reaching the formatter: only the absolute-age agent reaches it
     const startingRow = screen.getByRole('row', { name: /agent-starting/ });
     expect(within(startingRow).getByText('—')).toBeInTheDocument();
-    expect(getFormattedDate).toHaveBeenCalledTimes(1);
+    // the old agent formats both its absolute age text and its title, the
+    // recent agent only its title
+    expect(getFormattedDate).toHaveBeenCalledTimes(3);
     expect(getFormattedDate).not.toHaveBeenCalledWith(NaN);
   });
 
@@ -172,6 +176,8 @@ describe('AgentsTable', () => {
     const age = within(runningRow).getByText('1 day ago');
     expect(age.tagName).toBe('TIME');
     expect(age).toHaveAttribute('datetime', '2026-12-27T10:00:00.000Z');
+    // the title is the human-readable absolute time from the shared formatter
+    expect(getFormattedDate).toHaveBeenCalledWith(new Date('2026-12-27T10:00:00.000Z').getTime());
     expect(age).toHaveAttribute('title', '2026-12-27T10:00:00.000Z');
   });
 
