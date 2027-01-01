@@ -60,12 +60,12 @@ export const PerspectiveSwitcherComponent: React.FC<Props> = ({ agentSandboxEnab
         <MenuToggle
           id="perspective-switcher-toggle"
           ref={toggleRef}
-          aria-label="Perspective"
+          aria-labelledby="perspective-switcher-current"
           isExpanded={isOpen}
           onClick={() => setIsOpen(!isOpen)}
           data-testid="perspective-switcher-toggle"
         >
-          {PERSPECTIVE_LABELS[perspective]}
+          <span id="perspective-switcher-current">{PERSPECTIVE_LABELS[perspective]}</span>
         </MenuToggle>
       )}
     >
