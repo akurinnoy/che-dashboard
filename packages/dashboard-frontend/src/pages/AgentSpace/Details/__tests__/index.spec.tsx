@@ -296,6 +296,32 @@ describe('AgentSpaceDetails', () => {
     expect(mockTerminalLifecycle).toHaveLength(0);
   });
 
+  it('should not pin the Agent tab when the active tab is re-clicked during Starting', async () => {
+    jest.mocked(getAgentSandbox).mockResolvedValue(buildStartingDevWorkspace());
+
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: 'Agent' })).toHaveAttribute('aria-selected', 'true'),
+    );
+
+    // PF6 Tabs fires onSelect even for the active tab
+    fireEvent.click(screen.getByRole('tab', { name: 'Agent' }));
+
+    const watchCallback = jest.mocked(subscribeAgentSandboxWatch).mock.calls[0][2];
+    act(() => {
+      watchCallback(buildDevWorkspace());
+    });
+
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      ),
+    );
+    expect(screen.queryByTestId('sandbox-terminal-stub')).toBeNull();
+  });
+
   it('should keep a tab the user selects while the sandbox is starting', async () => {
     jest.mocked(getAgentSandbox).mockResolvedValue(buildStartingDevWorkspace());
 
