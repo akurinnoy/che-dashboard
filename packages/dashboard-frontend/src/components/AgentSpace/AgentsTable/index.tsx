@@ -48,6 +48,8 @@ const COLUMNS = ['Status', 'Name', 'Repository', 'Harness', 'Age'];
 export function getStatusLabelProps(
   status: AgentStatus,
 ): Pick<LabelProps, 'status' | 'color' | 'icon'> {
+  // PF's status prop drives color + icon for the semantic states; Stopped has
+  // no status equivalent, so it sets color and icon explicitly.
   switch (status) {
     case 'Running':
       return { status: 'success' };

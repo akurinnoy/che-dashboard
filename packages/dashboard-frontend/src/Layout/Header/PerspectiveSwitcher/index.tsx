@@ -34,6 +34,7 @@ type Props = MappedProps & {
 
 export const PerspectiveSwitcherComponent: React.FC<Props> = ({ agentSandboxEnabled, history }) => {
   const [isOpen, setIsOpen] = useState(false);
+  const currentLabelId = React.useId();
   const { perspective, setPerspective } = useContext(PerspectiveContext);
 
   if (!agentSandboxEnabled) {
@@ -60,12 +61,12 @@ export const PerspectiveSwitcherComponent: React.FC<Props> = ({ agentSandboxEnab
         <MenuToggle
           id="perspective-switcher-toggle"
           ref={toggleRef}
-          aria-labelledby="perspective-switcher-current"
+          aria-labelledby={currentLabelId}
           isExpanded={isOpen}
           onClick={() => setIsOpen(!isOpen)}
           data-testid="perspective-switcher-toggle"
         >
-          <span id="perspective-switcher-current">{PERSPECTIVE_LABELS[perspective]}</span>
+          <span id={currentLabelId}>{PERSPECTIVE_LABELS[perspective]}</span>
         </MenuToggle>
       )}
     >

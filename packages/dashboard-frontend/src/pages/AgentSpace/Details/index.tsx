@@ -170,7 +170,7 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
    * Whether the user explicitly chose a tab during this visit. The Starting
    * default may select the Agent tab only until the user makes that choice.
    */
-  private userSelectedTab = false;
+  private hasUserSelectedTab = false;
   /**
    * Request tokens of the in-flight lifecycle requests. Each confirmation
    * captures the current value and a cancel invalidates it; a resolution is
@@ -247,7 +247,7 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
     const agentChanged =
       prevProps.namespace !== this.props.namespace || prevProps.agentName !== this.props.agentName;
     if (agentChanged) {
-      this.userSelectedTab = false;
+      this.hasUserSelectedTab = false;
       this.watchDeliveredUpdate = false;
       this.watchHandle?.unsubscribe();
       this.subscribeWatch();
@@ -261,7 +261,7 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
       return;
     }
     if (prevProps.tabId !== this.props.tabId) {
-      this.userSelectedTab = this.props.tabId !== undefined;
+      this.hasUserSelectedTab = this.props.tabId !== undefined;
       const current = this.getActiveTabKey();
       this.setState({
         activeTabKey: this.state.devworkspace
@@ -293,7 +293,7 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
     devworkspace: devfileApi.DevWorkspace,
     current: AgentDetailsTab,
   ): AgentDetailsTab {
-    if (this.userSelectedTab || this.props.tabId !== undefined) {
+    if (this.hasUserSelectedTab || this.props.tabId !== undefined) {
       return current;
     }
     return getAgentStatus(devworkspace, undefined).status === 'Starting' ? 'agent' : 'overview';
@@ -304,7 +304,7 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
     if (!tab) {
       return;
     }
-    this.userSelectedTab = true;
+    this.hasUserSelectedTab = true;
     this.props.navigate(
       buildAgentSpaceDetailsTabLocation(this.props.namespace, this.props.agentName, tab),
     );
@@ -473,7 +473,10 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
             <BreadcrumbItem
               isActive={true}
               render={({ className, ariaCurrent }) => (
-                <span className={`${className} ${styles.currentCrumb}`} aria-current={ariaCurrent}>
+                <span
+                  className={[className, styles.currentCrumb].filter(Boolean).join(' ')}
+                  aria-current={ariaCurrent}
+                >
                   {agentName}
                 </span>
               )}
