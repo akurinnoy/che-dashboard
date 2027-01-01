@@ -319,9 +319,10 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
     if (!tab) {
       return;
     }
-    if (tab !== this.state.activeTabKey) {
-      this.hasExplicitTabSelection = true;
+    if (tab === this.state.activeTabKey) {
+      return;
     }
+    this.hasExplicitTabSelection = true;
     this.props.navigate(
       buildAgentSpaceDetailsTabLocation(this.props.namespace, this.props.agentName, tab),
     );

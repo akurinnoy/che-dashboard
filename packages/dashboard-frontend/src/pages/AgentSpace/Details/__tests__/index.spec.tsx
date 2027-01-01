@@ -309,6 +309,7 @@ describe('AgentSpaceDetails', () => {
 
     // PF6 Tabs fires onSelect even for the active tab
     fireEvent.click(screen.getByRole('tab', { name: 'Agent' }));
+    expect(navigateMock).not.toHaveBeenCalled();
 
     const watchCallback = jest.mocked(subscribeAgentSandboxWatch).mock.calls[0][2];
     act(() => {
