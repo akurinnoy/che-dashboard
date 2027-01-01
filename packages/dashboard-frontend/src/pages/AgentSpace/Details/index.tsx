@@ -228,6 +228,7 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
         }
         this.setState(previous => ({
           devworkspace,
+          error: undefined,
           activeTabKey: this.activeTabKeyFor(devworkspace, previous.activeTabKey),
         }));
       })

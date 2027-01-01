@@ -225,6 +225,7 @@ describe('AgentSpaceDetails', () => {
 
     expect(screen.getByRole('tab', { name: 'Agent' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'false');
+    expect(navigateMock).not.toHaveBeenCalled();
   });
 
   it('should select the Agent tab when the sandbox transitions into starting', async () => {
@@ -244,6 +245,7 @@ describe('AgentSpaceDetails', () => {
       expect(screen.getByRole('tab', { name: 'Agent' })).toHaveAttribute('aria-selected', 'true'),
     );
     expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'false');
+    expect(navigateMock).not.toHaveBeenCalled();
   });
 
   it('should return to Overview and open no terminal when Starting becomes Running without interaction', async () => {
@@ -748,6 +750,7 @@ describe('AgentSpaceDetails', () => {
     expect(panelRule).toContain('flex-direction: column');
     expect(panelRule).toContain('align-items: center');
     expect(panelRule).toContain('justify-content: center');
+    expect(panelRule).toContain('min-height');
   });
 
   it('should expose the starting panel as a status live region', async () => {
