@@ -84,9 +84,9 @@ type AgentDetailsTab = 'overview' | 'events' | 'agent' | 'terminal';
  */
 export const DEFAULT_POLICY = 'Default (not configurable)';
 
-// The order matches the approved design (Agent first), but the default
-// tab stays 'overview' regardless of the order: a plain visit must never
-// auto-open an exec session on the Agent or Terminal tab.
+// The order matches the approved design (Agent first). Tab precedence is:
+// routed tabId > explicit user click > Starting auto-select > Overview
+// default, so a plain visit never auto-opens an exec session.
 const AGENT_DETAILS_TABS: AgentDetailsTab[] = ['agent', 'overview', 'events', 'terminal'];
 
 const AGENT_DETAILS_TAB_TITLES: Record<AgentDetailsTab, string> = {
@@ -237,23 +237,22 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
   }
 
   /**
-   * The tab to show after a DevWorkspace update. A sandbox that is still
-   * provisioning lands on the Agent tab, unless the user already picked a
-   * tab during this visit; every other state keeps the current tab.
+   * The tab to show after a DevWorkspace update, by precedence: a routed tab
+   * or an explicit user choice keeps the current tab; otherwise a Starting
+   * sandbox selects Agent and every other status falls back to Overview.
+   *
+   * The Starting auto-select is presentation-layer only: the URL is not
+   * rewritten, so the URL remains the source of truth. The Overview frame
+   * rendered before the Starting status arrives is intentional.
    */
   private activeTabKeyFor(
     devworkspace: devfileApi.DevWorkspace,
     current: AgentDetailsTab,
   ): AgentDetailsTab {
-    return this.shouldSelectAgentTab(devworkspace) ? 'agent' : current;
-  }
-
-  private shouldSelectAgentTab(devworkspace: devfileApi.DevWorkspace): boolean {
-    return (
-      !this.userSelectedTab &&
-      this.props.tabId === undefined &&
-      getAgentStatus(devworkspace, undefined).status === 'Starting'
-    );
+    if (this.userSelectedTab || this.props.tabId !== undefined) {
+      return current;
+    }
+    return getAgentStatus(devworkspace, undefined).status === 'Starting' ? 'agent' : 'overview';
   }
 
   private handleTabClick(eventKey: string | number): void {

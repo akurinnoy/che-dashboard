@@ -232,6 +232,56 @@ describe('AgentSpaceDetails', () => {
     expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'false');
   });
 
+  it('should return to Overview and open no terminal when Starting becomes Running without interaction', async () => {
+    jest.mocked(getAgentSandbox).mockResolvedValue(buildStartingDevWorkspace());
+
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: 'Agent' })).toHaveAttribute('aria-selected', 'true'),
+    );
+
+    const watchCallback = jest.mocked(subscribeAgentSandboxWatch).mock.calls[0][2];
+    act(() => {
+      watchCallback(buildDevWorkspace());
+    });
+
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      ),
+    );
+    expect(screen.getByRole('tab', { name: 'Agent' })).toHaveAttribute('aria-selected', 'false');
+    expect(screen.queryByTestId('sandbox-terminal-stub')).toBeNull();
+    expect(mockTerminalLifecycle).toHaveLength(0);
+  });
+
+  it('should return to Overview and open no terminal when Starting becomes Failed without interaction', async () => {
+    jest.mocked(getAgentSandbox).mockResolvedValue(buildStartingDevWorkspace());
+
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: 'Agent' })).toHaveAttribute('aria-selected', 'true'),
+    );
+
+    const watchCallback = jest.mocked(subscribeAgentSandboxWatch).mock.calls[0][2];
+    act(() => {
+      watchCallback(buildFailedDevWorkspace());
+    });
+
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      ),
+    );
+    expect(screen.getByRole('tab', { name: 'Agent' })).toHaveAttribute('aria-selected', 'false');
+    expect(screen.queryByTestId('sandbox-terminal-stub')).toBeNull();
+    expect(mockTerminalLifecycle).toHaveLength(0);
+  });
+
   it('should keep a tab the user selects while the sandbox is starting', async () => {
     jest.mocked(getAgentSandbox).mockResolvedValue(buildStartingDevWorkspace());
 
