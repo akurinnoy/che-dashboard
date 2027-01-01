@@ -22,7 +22,7 @@ import fs from 'fs';
 import path from 'path';
 import React from 'react';
 import { Provider } from 'react-redux';
-import { NavigateFunction } from 'react-router-dom';
+import { MemoryRouter, NavigateFunction } from 'react-router-dom';
 
 import AgentSpaceDetails, { DEFAULT_POLICY } from '@/pages/AgentSpace/Details';
 import { isSandboxRequestable } from '@/pages/AgentSpace/Details/guards';
@@ -215,7 +215,7 @@ describe('AgentSpaceDetails', () => {
     ]);
   });
 
-  it('should render the breadcrumb with the agents link and the current agent', async () => {
+  it('should render the breadcrumb with a real agents link and the current agent', async () => {
     renderComponent(true);
 
     await waitFor(() =>
@@ -223,11 +223,22 @@ describe('AgentSpaceDetails', () => {
     );
 
     const breadcrumb = screen.getByTestId('agent-details-breadcrumb');
-    expect(within(breadcrumb).getByRole('button', { name: 'Agents' })).toBeInTheDocument();
-    expect(within(breadcrumb).getByText(agentName)).toBeInTheDocument();
+    const agentsLink = within(breadcrumb).getByRole('link', { name: 'Agents' });
+    expect(agentsLink).toHaveAttribute('href', ROUTE.AGENT_SPACE_LIST);
 
-    fireEvent.click(within(breadcrumb).getByRole('button', { name: 'Agents' }));
-    expect(navigateMock).toHaveBeenCalledWith(ROUTE.AGENT_SPACE_LIST);
+    const current = within(breadcrumb).getByText(agentName);
+    expect(current).toHaveAttribute('aria-current', 'page');
+    expect(current).toHaveClass('pf-m-current');
+    expect(current).toHaveClass('currentCrumb');
+  });
+
+  // Source-pin: jsdom does not apply CSS modules, so this asserts the rule
+  // text, not layout behavior — accepted as a pin.
+  it('should render the current breadcrumb item bold', () => {
+    const css = fs.readFileSync(path.join(__dirname, '..', 'index.module.css'), 'utf-8');
+    const currentRule = /\.currentCrumb\s*\{[^}]*\}/.exec(css)?.[0] ?? '';
+
+    expect(currentRule).toContain('font-weight: var(--pf-t--global--font--weight--body--bold)');
   });
 
   it('should style the Delete button as an outlined danger button', async () => {
@@ -1161,12 +1172,14 @@ describe('AgentSpaceDetails', () => {
     const store = storeBuilder.build();
     return render(
       <Provider store={store}>
-        <AgentSpaceDetails
-          navigate={navigate}
-          namespace={componentNamespace}
-          agentName={agentName}
-          tabId={tabId}
-        />
+        <MemoryRouter>
+          <AgentSpaceDetails
+            navigate={navigate}
+            namespace={componentNamespace}
+            agentName={agentName}
+            tabId={tabId}
+          />
+        </MemoryRouter>
       </Provider>,
     );
   }

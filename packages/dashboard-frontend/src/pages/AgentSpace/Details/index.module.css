@@ -20,3 +20,7 @@
 .imageDigest {
   overflow-wrap: anywhere;
 }
+
+.currentCrumb {
+  font-weight: var(--pf-t--global--font--weight--body--bold);
+}

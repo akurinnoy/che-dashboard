@@ -33,7 +33,7 @@ import {
 import { TrashIcon } from '@patternfly/react-icons';
 import React from 'react';
 import { connect, ConnectedProps } from 'react-redux';
-import { NavigateFunction } from 'react-router-dom';
+import { Link, NavigateFunction } from 'react-router-dom';
 
 import AgentActionModals from '@/components/AgentSpace/AgentActionModals';
 import AgentEvents from '@/components/AgentSpace/AgentEvents';
@@ -383,16 +383,21 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
         <Head pageName="Agent Details" />
         <PageSection>
           <Breadcrumb data-testid="agent-details-breadcrumb">
-            <BreadcrumbItem>
-              <Button
-                variant="link"
-                isInline
-                onClick={() => this.props.navigate(buildAgentSpaceListLocation())}
-              >
-                Agents
-              </Button>
-            </BreadcrumbItem>
-            <BreadcrumbItem isActive>{agentName}</BreadcrumbItem>
+            <BreadcrumbItem
+              render={({ className }) => (
+                <Link className={className} to={buildAgentSpaceListLocation()}>
+                  Agents
+                </Link>
+              )}
+            />
+            <BreadcrumbItem
+              isActive={true}
+              render={({ className, ariaCurrent }) => (
+                <span className={`${className} ${styles.currentCrumb}`} aria-current={ariaCurrent}>
+                  {agentName}
+                </span>
+              )}
+            />
           </Breadcrumb>
           <div className={styles.headerTitle}>
             <Title headingLevel="h1">{agentName}</Title>
