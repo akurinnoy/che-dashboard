@@ -18,11 +18,14 @@ import {
 } from '@eclipse-che/common';
 import { CoreV1Event } from '@kubernetes/client-node';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import fs from 'fs';
+import path from 'path';
 import React from 'react';
 import { Provider } from 'react-redux';
 import { NavigateFunction } from 'react-router-dom';
 
 import AgentSpaceDetails, { DEFAULT_POLICY } from '@/pages/AgentSpace/Details';
+import { isSandboxRequestable } from '@/pages/AgentSpace/Details/guards';
 import { ROUTE } from '@/Routes';
 import { subscribeAgentSandboxWatch } from '@/services/agentSpace/agentSandboxWatch';
 import {
@@ -46,6 +49,10 @@ jest.mock('@/services/backend-client/agentSandboxApi', () => ({
 
 jest.mock('@/services/backend-client/eventsApi', () => ({
   fetchEvents: jest.fn(),
+}));
+
+jest.mock('@/pages/AgentSpace/Details/guards', () => ({
+  isSandboxRequestable: jest.fn(() => true),
 }));
 
 const unsubscribeMock = jest.fn();
@@ -107,6 +114,7 @@ describe('AgentSpaceDetails', () => {
   beforeEach(() => {
     mockTerminalLifecycle.length = 0;
     navigateMock.mockClear();
+    jest.mocked(isSandboxRequestable).mockReturnValue(true);
     jest.mocked(subscribeAgentSandboxWatch).mockClear();
     jest.mocked(subscribeAgentSandboxWatch).mockReturnValue({ unsubscribe: unsubscribeMock });
     unsubscribeMock.mockClear();
@@ -142,6 +150,28 @@ describe('AgentSpaceDetails', () => {
     );
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(agentName);
     expect(screen.queryByTestId('agent-status-reason')).toBeNull();
+  });
+
+  it('should render the status badge inline with the agent name', async () => {
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running'),
+    );
+
+    const heading = screen.getByRole('heading', { level: 1 });
+    const badge = screen.getByTestId('agent-details-status-badge');
+    expect(heading.parentElement).toBe(badge.parentElement);
+    expect(heading.parentElement).toHaveClass('headerTitle');
+  });
+
+  // Source-pin: jsdom does not apply CSS modules, so this asserts the rule
+  // text, not layout behavior — accepted as a pin.
+  it('should let the inline header row wrap for long agent names', () => {
+    const css = fs.readFileSync(path.join(__dirname, '..', 'index.module.css'), 'utf-8');
+    const headerRule = /\.headerTitle\s*\{[^}]*\}/.exec(css)?.[0] ?? '';
+
+    expect(headerRule).toContain('flex-wrap: wrap');
   });
 
   it('should show the failure reason under the badge when the status has a reason', async () => {
@@ -212,6 +242,7 @@ describe('AgentSpaceDetails', () => {
     // with danger styling: no outline prop exists on Button
     expect(deleteButton.className).toContain('pf-m-secondary');
     expect(deleteButton.className).toContain('pf-m-danger');
+    expect(deleteButton.querySelector('svg')).toBeTruthy();
   });
 
   it('should render the read-only overview entries', async () => {
@@ -233,6 +264,32 @@ describe('AgentSpaceDetails', () => {
     expect(screen.getByText('Default (not configurable)')).toBeInTheDocument();
     expect(screen.getByText(/admin-owned/)).toBeInTheDocument();
     expect(screen.getByText(expectedCreationTime)).toBeInTheDocument();
+  });
+
+  it('should render the image digest as a wrapping code element', async () => {
+    renderComponent(true);
+
+    await waitFor(() => expect(screen.getByText(image)).toBeInTheDocument());
+
+    const digest = screen.getByText(image);
+    expect(digest.tagName).toBe('CODE');
+    expect(digest).toHaveClass('imageDigest');
+  });
+
+  it('should render a missing image digest as a plain placeholder', async () => {
+    jest.mocked(getAgentSandbox).mockResolvedValue({
+      ...buildStartingDevWorkspace(),
+      spec: { started: false, template: { components: [] } },
+    } as devfileApi.DevWorkspace);
+
+    renderComponent(true);
+
+    await waitFor(() => expect(screen.getByText('Image digest')).toBeInTheDocument());
+
+    const group = screen.getByText('Image digest').closest('div');
+    expect(group).toBeTruthy();
+    const placeholder = within(group as HTMLElement).getByText('—');
+    expect(placeholder.tagName).not.toBe('CODE');
   });
 
   it('should render the honest policy value from the exported constant', async () => {
@@ -303,9 +360,28 @@ describe('AgentSpaceDetails', () => {
       'Creating OpenShell sandbox',
     );
     expect(screen.getByTestId('agent-starting-progress')).toHaveTextContent(
-      `Creating OpenShell sandbox ${agentName} via gateway…`,
+      `Creating OpenShell sandbox ${agentName} via gateway...`,
     );
     expect(screen.queryByText('Repository')).toBeNull();
+  });
+
+  it('should expose the starting panel as a status live region', async () => {
+    jest.mocked(getAgentSandbox).mockResolvedValue(buildStartingDevWorkspace());
+
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Starting'),
+    );
+
+    const panel = screen.getByTestId('agent-starting-panel');
+    expect(panel).toHaveAttribute('role', 'status');
+    expect(within(panel).getByTestId('agent-starting-headline')).toHaveTextContent(
+      'Creating OpenShell sandbox',
+    );
+    expect(within(panel).getByTestId('agent-starting-progress')).toHaveTextContent(
+      `Creating OpenShell sandbox ${agentName} via gateway...`,
+    );
   });
 
   it('should switch to the tab locations of the Events, Agent, and Terminal tabs without extra api calls', async () => {
@@ -445,12 +521,14 @@ describe('AgentSpaceDetails', () => {
     expect(screen.getByTestId('agent-details-error')).toHaveTextContent(
       'Failed to fetch the agent sandbox.',
     );
+    // the fetch failed, so no DevWorkspace is loaded and every action is an
+    // inert no-op: the unknown-state guard disables all three
     expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Stop' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
   });
 
-  it('should disable the action buttons until the sandbox is loaded and gate them on the status after', async () => {
+  it('should gate the action buttons on the derived status while the sandbox loads', async () => {
     let resolveFetch: (devworkspace: devfileApi.DevWorkspace) => void = () => undefined;
     jest.mocked(getAgentSandbox).mockReturnValue(
       new Promise<devfileApi.DevWorkspace>(resolve => {
@@ -460,6 +538,8 @@ describe('AgentSpaceDetails', () => {
 
     renderComponent(true);
 
+    // without a loaded DevWorkspace every action is an inert no-op, so the
+    // unknown-state guard disables all three regardless of the derived status
     expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Stop' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
@@ -505,6 +585,48 @@ describe('AgentSpaceDetails', () => {
       expect(screen.getByTestId('agent-details-delete-button')).toBeEnabled();
     },
   );
+
+  it('should not open a confirmation dialog from a disabled header action', async () => {
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running'),
+    );
+
+    const startButton = screen.getByRole('button', { name: 'Start' });
+    expect(startButton).toBeDisabled();
+    fireEvent.click(startButton);
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('should not open the start/stop dialog when the guard refuses', async () => {
+    jest.mocked(isSandboxRequestable).mockReturnValue(false);
+
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running'),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('should not open the delete dialog when the guard refuses', async () => {
+    jest.mocked(isSandboxRequestable).mockReturnValue(false);
+
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running'),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
 
   it('should ignore the fetch result when the watch already delivered an update', async () => {
     let resolveFetch: (devworkspace: devfileApi.DevWorkspace) => void = () => undefined;
@@ -638,6 +760,87 @@ describe('AgentSpaceDetails', () => {
     );
     expect(getAgentSandbox).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('should not start when the status flips to Running while the dialog is open', async () => {
+    jest.mocked(getAgentSandbox).mockResolvedValue(buildStoppedDevWorkspace());
+
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Stopped'),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    expect(screen.getByRole('dialog', { name: 'Start agent?' })).toBeInTheDocument();
+
+    const watchCallback = jest.mocked(subscribeAgentSandboxWatch).mock.calls[0][2];
+    act(() => {
+      watchCallback(buildDevWorkspace());
+    });
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running'),
+    );
+
+    fireEvent.click(
+      within(screen.getByRole('dialog', { name: 'Start agent?' })).getByRole('button', {
+        name: 'Confirm',
+      }),
+    );
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(startAgentSandbox).not.toHaveBeenCalled();
+  });
+
+  it('should not stop when the status flips to Stopped while the dialog is open', async () => {
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running'),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+    expect(screen.getByRole('dialog', { name: 'Stop agent?' })).toBeInTheDocument();
+
+    const watchCallback = jest.mocked(subscribeAgentSandboxWatch).mock.calls[0][2];
+    act(() => {
+      watchCallback(buildStoppedDevWorkspace());
+    });
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Stopped'),
+    );
+
+    fireEvent.click(
+      within(screen.getByRole('dialog', { name: 'Stop agent?' })).getByRole('button', {
+        name: 'Confirm',
+      }),
+    );
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(stopAgentSandbox).not.toHaveBeenCalled();
+  });
+
+  it('should not delete when the guard refuses at confirm time', async () => {
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running'),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(screen.getByRole('dialog', { name: 'Delete agent?' })).toBeInTheDocument();
+
+    jest.mocked(isSandboxRequestable).mockReturnValue(false);
+    fireEvent.click(
+      within(screen.getByRole('dialog', { name: 'Delete agent?' })).getByRole('button', {
+        name: 'Delete',
+      }),
+    );
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(deleteAgentSandbox).not.toHaveBeenCalled();
   });
 
   it('should show the failure in the alert and keep the page when the stop confirmation fails', async () => {

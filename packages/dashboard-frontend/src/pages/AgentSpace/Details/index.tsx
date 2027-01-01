@@ -30,6 +30,7 @@ import {
   Tabs,
   Title,
 } from '@patternfly/react-core';
+import { TrashIcon } from '@patternfly/react-icons';
 import React from 'react';
 import { connect, ConnectedProps } from 'react-redux';
 import { NavigateFunction } from 'react-router-dom';
@@ -40,6 +41,8 @@ import { getRepositoryUrl, getStatusLabelProps } from '@/components/AgentSpace/A
 import DeleteAgentModal from '@/components/AgentSpace/DeleteAgentModal';
 import SandboxTerminal from '@/components/AgentSpace/SandboxTerminal';
 import Head from '@/components/Head';
+import { isSandboxRequestable } from '@/pages/AgentSpace/Details/guards';
+import styles from '@/pages/AgentSpace/Details/index.module.css';
 import {
   AgentSandboxWatchHandle,
   subscribeAgentSandboxWatch,
@@ -230,6 +233,9 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
   }
 
   private requestAction(action: PendingAction): void {
+    if (!isSandboxRequestable(this.state.devworkspace)) {
+      return;
+    }
     this.setState({ pendingAction: action, pendingDevworkspace: this.state.devworkspace });
   }
 
@@ -244,8 +250,22 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
 
   private confirmAction(): void {
     const { namespace, agentName } = this.props;
-    const { pendingAction } = this.state;
+    const { pendingAction, devworkspace } = this.state;
     if (pendingAction === undefined) {
+      return;
+    }
+    // The status may have flipped while the confirmation was open, so the
+    // action is re-validated against the current DevWorkspace before dispatch.
+    if (!isSandboxRequestable(devworkspace)) {
+      this.cancelAction();
+      return;
+    }
+    const status = getAgentStatus(devworkspace, undefined).status;
+    if (
+      (pendingAction === 'start' && !canStartAgent(status)) ||
+      (pendingAction === 'stop' && !canStopAgent(status))
+    ) {
+      this.cancelAction();
       return;
     }
 
@@ -282,6 +302,9 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
   }
 
   private requestDelete(): void {
+    if (!isSandboxRequestable(this.state.devworkspace)) {
+      return;
+    }
     this.setState({ pendingDeleteDevworkspace: this.state.devworkspace, deleteError: undefined });
   }
 
@@ -296,6 +319,11 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
 
   private confirmDelete(skipCleanup: boolean): void {
     const { namespace, agentName } = this.props;
+    // The sandbox may have disappeared while the confirmation was open.
+    if (!isSandboxRequestable(this.state.devworkspace)) {
+      this.cancelDelete();
+      return;
+    }
     const requestToken = ++this.deleteRequestToken;
     this.setState({ isDeletePending: true, deleteError: undefined });
     deleteAgentSandbox(namespace, agentName, skipCleanup)
@@ -366,10 +394,12 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
             </BreadcrumbItem>
             <BreadcrumbItem isActive>{agentName}</BreadcrumbItem>
           </Breadcrumb>
-          <Title headingLevel="h1">{agentName}</Title>
-          <Label {...getStatusLabelProps(status.status)} data-testid="agent-details-status-badge">
-            {status.label}
-          </Label>
+          <div className={styles.headerTitle}>
+            <Title headingLevel="h1">{agentName}</Title>
+            <Label {...getStatusLabelProps(status.status)} data-testid="agent-details-status-badge">
+              {status.label}
+            </Label>
+          </div>
           {status.reason ? <div data-testid="agent-status-reason">{status.reason}</div> : null}
           {isStaleNamespace ? (
             <Alert
@@ -403,6 +433,7 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
               data-testid="agent-details-delete-button"
               variant="secondary"
               isDanger
+              icon={<TrashIcon />}
               isDisabled={!devworkspace}
               onClick={() => this.requestDelete()}
             >
@@ -522,7 +553,7 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
           Creating OpenShell sandbox
         </Title>
         <Content component="p" data-testid="agent-starting-progress">
-          Creating OpenShell sandbox {sandboxName} via gateway…
+          Creating OpenShell sandbox {sandboxName} via gateway...
         </Content>
       </div>
     );
@@ -530,6 +561,7 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
 
   private renderOverviewTab(): React.ReactElement {
     const { devworkspace } = this.state;
+    const image = getSandboxImage(devworkspace);
 
     return (
       <DescriptionList isHorizontal>
@@ -553,7 +585,9 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
         </DescriptionListGroup>
         <DescriptionListGroup>
           <DescriptionListTerm>Image digest</DescriptionListTerm>
-          <DescriptionListDescription>{getSandboxImage(devworkspace)}</DescriptionListDescription>
+          <DescriptionListDescription>
+            {image === EMPTY_VALUE ? image : <code className={styles.imageDigest}>{image}</code>}
+          </DescriptionListDescription>
         </DescriptionListGroup>
         <DescriptionListGroup>
           <DescriptionListTerm>Policy</DescriptionListTerm>

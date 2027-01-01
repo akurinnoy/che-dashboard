@@ -15,7 +15,12 @@ import { EllipsisVIcon } from '@patternfly/react-icons';
 import { ActionsColumn, IAction, Table, Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table';
 import React from 'react';
 
-import { formatAgentAge } from '@/components/AgentSpace/AgentsTable/age';
+import {
+  formatAbsoluteDate,
+  formatAgentAge,
+  isRelativeAge,
+} from '@/components/AgentSpace/AgentsTable/age';
+import styles from '@/components/AgentSpace/AgentsTable/age.module.css';
 import {
   AgentStatus,
   canStartAgent,
@@ -64,16 +69,46 @@ export function getRepositoryUrl(devworkspace: devfileApi.DevWorkspace): string 
   return typeof repositoryUrl === 'string' && repositoryUrl !== '' ? repositoryUrl : EMPTY_VALUE;
 }
 
-function getAge(devworkspace: devfileApi.DevWorkspace): string {
+interface AgentAge {
+  text: string;
+  dateTime: string | undefined;
+  absolute: string | undefined;
+  isRelative: boolean;
+}
+
+function getAge(devworkspace: devfileApi.DevWorkspace): AgentAge {
   const created = devworkspace.metadata.creationTimestamp;
   if (!created) {
-    return EMPTY_VALUE;
+    return { text: EMPTY_VALUE, dateTime: undefined, absolute: undefined, isRelative: false };
   }
   const createdMs = new Date(created).getTime();
   if (Number.isNaN(createdMs)) {
-    return EMPTY_VALUE;
+    return { text: EMPTY_VALUE, dateTime: undefined, absolute: undefined, isRelative: false };
   }
-  return formatAgentAge(createdMs);
+  return {
+    text: formatAgentAge(createdMs),
+    dateTime: new Date(createdMs).toISOString(),
+    absolute: formatAbsoluteDate(createdMs),
+    isRelative: isRelativeAge(createdMs),
+  };
+}
+
+function renderAge(devworkspace: devfileApi.DevWorkspace): React.ReactNode {
+  const { text, dateTime, absolute, isRelative } = getAge(devworkspace);
+  if (dateTime === undefined || absolute === undefined) {
+    return text;
+  }
+  return (
+    <time dateTime={dateTime} title={absolute}>
+      {text}
+      {isRelative ? (
+        <>
+          {' '}
+          <span className={styles.visuallyHidden}>{absolute}</span>
+        </>
+      ) : null}
+    </time>
+  );
 }
 
 /**
@@ -132,7 +167,7 @@ const AgentsTable: React.FunctionComponent<Props> = ({ devworkspaces, actions })
               </Td>
               <Td dataLabel="Repository">{getRepositoryUrl(devworkspace)}</Td>
               <Td dataLabel="Harness">{getHarnessDisplayName(devworkspace)}</Td>
-              <Td dataLabel="Age">{getAge(devworkspace)}</Td>
+              <Td dataLabel="Age">{renderAge(devworkspace)}</Td>
               <Td isActionCell>
                 <ActionsColumn
                   items={buildActionItems(devworkspace, status.status)}

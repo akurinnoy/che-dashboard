@@ -14,6 +14,7 @@ import { AGENT_SANDBOX_PROVIDER_ATTRIBUTE } from '@eclipse-che/common';
 import React from 'react';
 
 import AgentsTable, { AgentsTableRowActions } from '@/components/AgentSpace/AgentsTable';
+import { formatAbsoluteDate } from '@/components/AgentSpace/AgentsTable/age';
 import getComponentRenderer, {
   fireEvent,
   screen,
@@ -23,6 +24,7 @@ import devfileApi from '@/services/devfileApi';
 import { getFormattedDate } from '@/services/helpers/dates';
 
 jest.mock('@/services/helpers/dates', () => ({
+  ...jest.requireActual('@/services/helpers/dates'),
   getFormattedDate: jest.fn((timestamp: number) => new Date(timestamp).toISOString()),
 }));
 
@@ -144,6 +146,8 @@ describe('AgentsTable', () => {
     // of reaching the formatter: only the absolute-age agent reaches it
     const startingRow = screen.getByRole('row', { name: /agent-starting/ });
     expect(within(startingRow).getByText('—')).toBeInTheDocument();
+    // only the old agent's absolute age text goes through getFormattedDate;
+    // the titles use the always-absolute formatDate
     expect(getFormattedDate).toHaveBeenCalledTimes(1);
     expect(getFormattedDate).not.toHaveBeenCalledWith(NaN);
   });
@@ -160,6 +164,46 @@ describe('AgentsTable', () => {
 
     const runningRow = screen.getByRole('row', { name: /agent-git/ });
     expect(within(runningRow).getByText('4 hours ago')).toBeInTheDocument();
+  });
+
+  test('exposes the relative and absolute age to assistive tech', () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-12-28T12:00:00Z'));
+    // a fresh agent: its visible age is relative, so the title and the
+    // visually-hidden text must carry the always-absolute rendering instead
+    // of duplicating "ago" text
+    const freshTimestamp = new Date('2026-12-28T11:30:00Z');
+    runningAgent = {
+      ...runningAgent,
+      metadata: { ...runningAgent.metadata, creationTimestamp: freshTimestamp },
+    };
+
+    renderComponent();
+
+    const runningRow = screen.getByRole('row', { name: /agent-git/ });
+    const age = within(runningRow).getByRole('time');
+    expect(age).toHaveAttribute('datetime', freshTimestamp.toISOString());
+    expect(age).toHaveAttribute('title', formatAbsoluteDate(freshTimestamp.getTime()));
+    expect(age.getAttribute('title')).not.toContain('ago');
+    // the accessible content carries both the relative text and the
+    // year-bearing absolute from the visually-hidden span
+    expect(age).toHaveTextContent('30 minutes ago');
+    expect(age).toHaveTextContent(formatAbsoluteDate(freshTimestamp.getTime()));
+    const srAbsolute = within(age).getByText(formatAbsoluteDate(freshTimestamp.getTime()));
+    expect(srAbsolute).toHaveClass('visuallyHidden');
+    expect(srAbsolute).not.toHaveAttribute('aria-hidden');
+  });
+
+  test('renders an old absolute age once without a screen-reader duplicate', () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-12-28T12:00:00Z'));
+
+    renderComponent();
+
+    const oldRow = screen.getByRole('row', { name: /agent-stopped-after-failure/ });
+    const age = within(oldRow).getByRole('time');
+    expect(age.textContent).toBe('2026-12-15T09:30:00.000Z');
+    expect(age.querySelector('.visuallyHidden')).toBeNull();
   });
 
   test('renders exactly the Start, Stop, Delete kebab actions per row', () => {

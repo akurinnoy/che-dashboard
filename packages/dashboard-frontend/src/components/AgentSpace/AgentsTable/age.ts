@@ -10,7 +10,21 @@
  *   Red Hat, Inc. - initial API and implementation
  */
 
+import { format } from 'date-fns';
+
 import { formatDate, getFormattedDate } from '@/services/helpers/dates';
+
+/**
+ * The always-absolute, year-bearing rendering of an age timestamp, used for
+ * the age cell's title and screen-reader text.
+ *
+ * Local to the agents list on purpose: the shared `formatDate` omits the year,
+ * and `getFormattedDate` renders relative text within one hour — the trap that
+ * made fresh-agent titles duplicate the visible relative age.
+ */
+export function formatAbsoluteDate(timestampMs: number): string {
+  return format(timestampMs, 'MMM dd, yyyy, h:mm aaaa');
+}
 
 // The relative-age window of the agents list: within it an age renders as
 // "N minutes/hours/days ago", beyond it the shared absolute format returns.
@@ -19,6 +33,16 @@ const RELATIVE_AGE_LIMIT_DAYS = 7;
 const MS_PER_MINUTE = 60_000;
 const MS_PER_HOUR = 3_600_000;
 const MS_PER_DAY = 86_400_000;
+
+/**
+ * Whether an age renders as relative text ("Just now", "N ... ago") in the
+ * agents list. Future timestamps and ages beyond the seven-day window render
+ * absolute, so they must not get the relative-only screen-reader duplicate.
+ */
+export function isRelativeAge(timestampMs: number, nowMs: number = Date.now()): boolean {
+  const ageMs = nowMs - timestampMs;
+  return ageMs >= 0 && ageMs <= RELATIVE_AGE_LIMIT_DAYS * MS_PER_DAY;
+}
 
 /**
  * Formats the age of an agent sandbox row: relative ("Just now",
@@ -34,7 +58,7 @@ export function formatAgentAge(timestampMs: number, nowMs: number = Date.now()):
   if (ageMs < 0) {
     return formatDate(timestampMs);
   }
-  if (ageMs > RELATIVE_AGE_LIMIT_DAYS * MS_PER_DAY) {
+  if (!isRelativeAge(timestampMs, nowMs)) {
     return getFormattedDate(timestampMs);
   }
   if (ageMs < MS_PER_MINUTE) {

@@ -11,8 +11,10 @@
  */
 
 import {
+  Button,
   Card,
   CardBody,
+  CardFooter,
   CardHeader,
   CardTitle,
   Content,
@@ -68,7 +70,9 @@ export class AgentSamplesList extends React.PureComponent<Props> {
         onClick={() => this.handleSampleClick(sample)}
         onKeyDown={event => this.handleKeyDown(event, sample)}
         tabIndex={0}
+        role="button"
         aria-label={`Create agent from sample ${sample.title}`}
+        aria-disabled={this.props.isCreating}
         data-testid="agent-sample-card"
       >
         {/* PF v6: clickable-only cards require selectableActions with an aria label
@@ -80,13 +84,29 @@ export class AgentSamplesList extends React.PureComponent<Props> {
             selectableActionAriaLabelledby: this.getCardTitleId(sample),
             name: 'agent-sample-cards',
             isHidden: true,
+            selectableActionProps: { tabIndex: -1, 'aria-hidden': true },
           }}
         >
-          <CardTitle component="h4" id={this.getCardTitleId(sample)}>
+          <CardTitle component="h3" id={this.getCardTitleId(sample)}>
             <CubeIcon aria-hidden="true" /> {sample.title}
           </CardTitle>
         </CardHeader>
         <CardBody>{sample.description}</CardBody>
+        <CardFooter>
+          {/* The card itself is the accessible control (selectable action +
+              Enter/Space); this visible CTA is a mouse affordance only. The
+              Button renders as a non-interactive span so there is no focusable
+              aria-hidden control, and clicks bubble up to the card. */}
+          <Button
+            variant="secondary"
+            component="span"
+            aria-hidden="true"
+            className={this.props.isCreating ? 'pf-m-disabled' : undefined}
+            data-testid="agent-sample-card-cta"
+          >
+            Create agent
+          </Button>
+        </CardFooter>
       </Card>
     ));
   }
@@ -95,7 +115,9 @@ export class AgentSamplesList extends React.PureComponent<Props> {
     return (
       <Panel>
         <PanelHeader>
-          <Title headingLevel="h3">Select a Sample</Title>
+          <Title headingLevel="h2" size="lg">
+            Select a Sample
+          </Title>
           <Content>
             <Content component="small">Select a sample to create an agent.</Content>
           </Content>

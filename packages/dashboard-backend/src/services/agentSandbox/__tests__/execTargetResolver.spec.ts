@@ -24,6 +24,16 @@ import {
   AgentSandboxExecDeniedError,
   resolveAgentSandboxExecTarget,
 } from '@/services/agentSandbox/exec/execTargetResolver';
+import { logger } from '@/utils/logger';
+
+jest.mock('@/utils/logger', () => ({
+  ...jest.requireActual('@/utils/logger'),
+  logger: {
+    ...jest.requireActual('@/utils/logger').logger,
+    error: jest.fn(),
+    warn: jest.fn(),
+  },
+}));
 
 const CALLER_ID = 'user-1';
 const NAMESPACE = 'user-dev';
@@ -202,12 +212,19 @@ describe('resolveAgentSandboxExecTarget', () => {
   });
 
   test('refuses with unauthenticated when reading the DevWorkspace fails with unauthorized', async () => {
-    getDevWorkspace.mockRejectedValue(new ReaderError(401, 'unauthorized'));
+    const readerError = new ReaderError(401, 'unauthorized');
+    getDevWorkspace.mockRejectedValue(readerError);
 
     const denial = await captureDenial(resolveAgentSandboxExecTarget(request, buildReader()));
 
     expect(denial.code).toBe(EXEC_DENIAL.UNAUTHENTICATED);
     expect(getPod).not.toHaveBeenCalled();
+    // the bridge-gap canary: the original reader error is logged before the denial
+    expect(logger.error).toHaveBeenCalledTimes(1);
+    expect(logger.error).toHaveBeenCalledWith(
+      readerError,
+      expect.stringContaining('reading the agent sandbox'),
+    );
   });
 
   test('rethrows unexpected DevWorkspace read errors unchanged', async () => {
@@ -312,12 +329,19 @@ describe('resolveAgentSandboxExecTarget', () => {
   });
 
   test('refuses with unauthenticated when reading the pod fails with unauthorized', async () => {
+    const readerError = new ReaderError(401, 'unauthorized');
     getDevWorkspace.mockResolvedValue(buildDevWorkspace());
-    getPod.mockRejectedValue(new ReaderError(401, 'unauthorized'));
+    getPod.mockRejectedValue(readerError);
 
     const denial = await captureDenial(resolveAgentSandboxExecTarget(request, buildReader()));
 
     expect(denial.code).toBe(EXEC_DENIAL.UNAUTHENTICATED);
+    // the bridge-gap canary: the original reader error is logged before the denial
+    expect(logger.error).toHaveBeenCalledTimes(1);
+    expect(logger.error).toHaveBeenCalledWith(
+      readerError,
+      expect.stringContaining('reading the pod'),
+    );
   });
 
   test('refuses with forbidden when reading the pod is denied', async () => {

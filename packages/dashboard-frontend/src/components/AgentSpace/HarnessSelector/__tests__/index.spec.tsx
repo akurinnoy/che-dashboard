@@ -35,7 +35,9 @@ describe('HarnessSelector', () => {
   test('renders the harness section heading, the required form label, and the helper text', () => {
     renderComponent(getProps());
 
-    expect(screen.getByRole('heading', { name: 'Select a Harness' })).toBeInTheDocument();
+    const heading = screen.getByRole('heading', { level: 2, name: 'Select a Harness' });
+    expect(heading).toBeInTheDocument();
+    expect(heading).toHaveClass('pf-m-lg');
     const label = screen.getByText('Harness').closest('label');
     expect(label).toBeTruthy();
     expect(label?.textContent).toContain('*');

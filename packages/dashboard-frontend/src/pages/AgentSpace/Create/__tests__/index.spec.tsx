@@ -93,8 +93,9 @@ describe('CreateAgentPage', () => {
 
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Create Agent');
     expect(screen.getByTestId('agent-harness-toggle')).toHaveTextContent('OpenCode');
-    expect(screen.getByRole('heading', { name: 'Import from Git' })).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'Select a Sample' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 2, name: 'Select a Harness' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 2, name: 'Import from Git' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 2, name: 'Select a Sample' })).toBeTruthy();
     expect(screen.getByText('Universal Developer Agent Image')).toBeTruthy();
   });
 

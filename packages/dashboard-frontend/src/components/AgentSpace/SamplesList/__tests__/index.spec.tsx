@@ -40,9 +40,11 @@ describe('AgentSamplesList', () => {
 
   test('renders the panel title and the sample title as headings', () => {
     renderComponent();
-    expect(screen.getByRole('heading', { name: 'Select a Sample' })).toBeInTheDocument();
+    const sectionHeading = screen.getByRole('heading', { level: 2, name: 'Select a Sample' });
+    expect(sectionHeading).toBeInTheDocument();
+    expect(sectionHeading).toHaveClass('pf-m-lg');
     expect(
-      screen.getByRole('heading', { name: 'Universal Developer Agent Image' }),
+      screen.getByRole('heading', { level: 3, name: 'Universal Developer Agent Image' }),
     ).toBeInTheDocument();
   });
 
@@ -78,6 +80,43 @@ describe('AgentSamplesList', () => {
     expect(AGENT_SAMPLES[0].location).toBeUndefined();
   });
 
+  test('renders a visible CTA affordance that activates the sample', () => {
+    renderComponent();
+
+    const cta = screen.getByTestId('agent-sample-card-cta');
+    expect(cta).toBeVisible();
+    expect(cta).toHaveTextContent('Create agent');
+    expect(cta).not.toHaveClass('pf-m-disabled');
+    expect(cta.tagName).toBe('SPAN');
+    expect(cta).toHaveAttribute('aria-hidden', 'true');
+    // a plain span is not tabbable; a negative tabindex would keep it
+    // script-focusable and contradict the aria-hidden intent
+    expect(cta).not.toHaveAttribute('tabindex');
+    expect(cta.closest('.pf-v6-screen-reader')).toBeNull();
+
+    fireEvent.click(cta);
+    expect(onSampleClick).toHaveBeenCalledTimes(1);
+    expect(onSampleClick).toHaveBeenCalledWith(AGENT_SAMPLES[0]);
+  });
+
+  test('exposes exactly one keyboard activation control per card', () => {
+    renderComponent();
+
+    const card = screen.getByTestId('agent-sample-card');
+    expect(card).toHaveAttribute('role', 'button');
+    expect(card).toHaveAttribute('tabindex', '0');
+
+    // the PF clickable action stays in the DOM for the card semantics but is
+    // inert: no second tab stop and no duplicate AT control
+    const clickableAction = card.querySelector('.pf-v6-c-card__clickable-action');
+    expect(clickableAction).not.toBeNull();
+    expect(clickableAction).toHaveAttribute('tabindex', '-1');
+    expect(clickableAction).toHaveAttribute('aria-hidden', 'true');
+
+    // the visible CTA is a mouse affordance only
+    expect(screen.getByTestId('agent-sample-card-cta')).not.toHaveAttribute('tabindex');
+  });
+
   test('pressing Enter on the sample card calls onSampleClick', () => {
     renderComponent();
     fireEvent.keyDown(screen.getByTestId('agent-sample-card'), { key: 'Enter' });
@@ -94,14 +133,18 @@ describe('AgentSamplesList', () => {
     renderComponent({ isCreating: true });
     const card = screen.getByTestId('agent-sample-card');
     fireEvent.click(card);
+    fireEvent.click(screen.getByTestId('agent-sample-card-cta'));
     fireEvent.keyDown(card, { key: 'Enter' });
     expect(onSampleClick).not.toHaveBeenCalled();
   });
 
   test('renders the sample card as disabled while creating', () => {
     renderComponent({ isCreating: true });
-    expect(screen.getByTestId('agent-sample-card')).toHaveClass('pf-m-disabled');
-    expect(screen.getByRole('button', { name: /Universal Developer Agent/ })).toBeDisabled();
+    const card = screen.getByTestId('agent-sample-card');
+    expect(card).toHaveClass('pf-m-disabled');
+    expect(card).toHaveAttribute('aria-disabled', 'true');
+    // the visible CTA mirrors the disabled look; the card carries the semantics
+    expect(screen.getByTestId('agent-sample-card-cta')).toHaveClass('pf-m-disabled');
   });
 
   test('labels the hidden clickable action with the card title', () => {
