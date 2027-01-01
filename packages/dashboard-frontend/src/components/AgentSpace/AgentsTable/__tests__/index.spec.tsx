@@ -55,15 +55,25 @@ describe('AgentsTable', () => {
     jest.useRealTimers();
   });
 
-  test('renders the column headers in order without an Open column', () => {
+  test('renders the column headers in the binding order without an Open column', () => {
     renderComponent();
 
     const headers = screen.getAllByRole('columnheader').map(header => header.textContent);
-    expect(headers).toEqual(['Agent', 'Status', 'Repository', 'Harness', 'Age', 'Actions']);
+    expect(headers).toEqual(['Status', 'Name', 'Repository', 'Harness', 'Age', 'Actions']);
     expect(screen.getAllByRole('columnheader').map(header => header.getAttribute('scope'))).toEqual(
       ['col', 'col', 'col', 'col', 'col', 'col'],
     );
     expect(screen.queryByRole('button', { name: /^Open$/ })).toBeNull();
+  });
+
+  test('labels the row cells in the same order as the column headers', () => {
+    renderComponent();
+
+    const firstDataRow = screen.getAllByRole('row')[1];
+    const dataLabels = within(firstDataRow)
+      .getAllByRole('cell')
+      .map(cell => cell.getAttribute('data-label'));
+    expect(dataLabels).toEqual(['Status', 'Name', 'Repository', 'Harness', 'Age', null]);
   });
 
   test('renders the agent name as the open affordance of every row', () => {
