@@ -57,6 +57,14 @@ describe('HarnessSelector', () => {
     );
   });
 
+  test('the toggle takes its accessible name from the visible label and is required', () => {
+    renderComponent(getProps());
+
+    const toggle = screen.getByTestId('agent-harness-toggle');
+    expect(toggle).toHaveAccessibleName('Harness');
+    expect(toggle).toHaveAttribute('aria-required', 'true');
+  });
+
   test('the toggle shows the selected harness', () => {
     renderComponent(getProps());
 

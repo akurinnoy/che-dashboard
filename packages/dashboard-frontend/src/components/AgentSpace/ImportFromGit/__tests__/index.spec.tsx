@@ -34,7 +34,9 @@ describe('AgentImportFromGit', () => {
   }
 
   function typeLocation(value: string): void {
-    fireEvent.change(screen.getByLabelText('agent-git-repo-url'), { target: { value } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Git repo URL' }), {
+      target: { value },
+    });
   }
 
   beforeEach(() => {
@@ -51,6 +53,14 @@ describe('AgentImportFromGit', () => {
     const heading = screen.getByRole('heading', { level: 2, name: 'Import from Git' });
     expect(heading).toBeInTheDocument();
     expect(heading).toHaveClass('pf-m-lg');
+  });
+
+  test('the git input takes its accessible name from the visible label and is required', () => {
+    renderComponent();
+
+    const input = screen.getByRole('textbox', { name: 'Git repo URL' });
+    expect(input).not.toHaveAttribute('aria-label');
+    expect(input).toHaveAttribute('aria-required', 'true');
   });
 
   test('a valid HTTPS URL enables the create button and clicking it calls onCreate', () => {

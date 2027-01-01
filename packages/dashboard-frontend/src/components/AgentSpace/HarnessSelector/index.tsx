@@ -72,6 +72,7 @@ const HarnessSelector: React.FunctionComponent<Props> = ({
                 <MenuToggle
                   id="agent-harness-toggle"
                   aria-describedby="agent-harness-helper-text"
+                  aria-required="true"
                   ref={toggleRef}
                   isFullWidth
                   isDisabled={!hasHarnesses}
