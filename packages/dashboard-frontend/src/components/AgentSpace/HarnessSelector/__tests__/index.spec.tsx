@@ -57,12 +57,14 @@ describe('HarnessSelector', () => {
     );
   });
 
-  test('the toggle takes its accessible name from the visible label and is required', () => {
+  test('the toggle takes its accessible name from the visible label', () => {
     renderComponent(getProps());
 
     const toggle = screen.getByTestId('agent-harness-toggle');
     expect(toggle).toHaveAccessibleName('Harness');
-    expect(toggle).toHaveAttribute('aria-required', 'true');
+    // the button role does not support aria-required; the FormGroup
+    // isRequired marker carries the required semantics instead
+    expect(toggle).not.toHaveAttribute('aria-required');
   });
 
   test('the toggle shows the selected harness', () => {
