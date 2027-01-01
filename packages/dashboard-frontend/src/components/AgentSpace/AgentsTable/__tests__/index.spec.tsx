@@ -125,6 +125,10 @@ describe('AgentsTable', () => {
       const badge = within(row).getByText(label).closest('.pf-v6-c-label');
       expect(badge).toHaveClass(colorClass);
       expect(badge?.querySelector('.pf-v6-c-label__icon svg')).toBeTruthy();
+      expect(badge?.querySelector('.pf-v6-c-label__icon svg')).toHaveAttribute(
+        'aria-hidden',
+        'true',
+      );
       expect(badge).toHaveTextContent(label);
     },
   );
