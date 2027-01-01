@@ -101,6 +101,7 @@ export class AgentSamplesList extends React.PureComponent<Props> {
             variant="secondary"
             component="span"
             aria-hidden="true"
+            className={this.props.isCreating ? 'pf-m-disabled' : undefined}
             data-testid="agent-sample-card-cta"
           >
             Create agent

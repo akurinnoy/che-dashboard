@@ -86,6 +86,7 @@ describe('AgentSamplesList', () => {
     const cta = screen.getByTestId('agent-sample-card-cta');
     expect(cta).toBeVisible();
     expect(cta).toHaveTextContent('Create agent');
+    expect(cta).not.toHaveClass('pf-m-disabled');
     expect(cta.tagName).toBe('SPAN');
     expect(cta).toHaveAttribute('aria-hidden', 'true');
     // a plain span is not tabbable; a negative tabindex would keep it
@@ -132,6 +133,7 @@ describe('AgentSamplesList', () => {
     renderComponent({ isCreating: true });
     const card = screen.getByTestId('agent-sample-card');
     fireEvent.click(card);
+    fireEvent.click(screen.getByTestId('agent-sample-card-cta'));
     fireEvent.keyDown(card, { key: 'Enter' });
     expect(onSampleClick).not.toHaveBeenCalled();
   });
@@ -141,6 +143,8 @@ describe('AgentSamplesList', () => {
     const card = screen.getByTestId('agent-sample-card');
     expect(card).toHaveClass('pf-m-disabled');
     expect(card).toHaveAttribute('aria-disabled', 'true');
+    // the visible CTA mirrors the disabled look; the card carries the semantics
+    expect(screen.getByTestId('agent-sample-card-cta')).toHaveClass('pf-m-disabled');
   });
 
   test('labels the hidden clickable action with the card title', () => {
