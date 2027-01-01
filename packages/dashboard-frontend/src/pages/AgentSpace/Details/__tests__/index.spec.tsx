@@ -975,6 +975,26 @@ describe('AgentSpaceDetails', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('should select the Agent tab when the start action returns a Starting sandbox', async () => {
+    jest.mocked(getAgentSandbox).mockResolvedValue(buildStoppedDevWorkspace());
+    jest.mocked(startAgentSandbox).mockResolvedValue(buildStartingDevWorkspace());
+
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Stopped'),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    const dialog = screen.getByRole('dialog', { name: 'Start agent?' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm' }));
+
+    await waitFor(() => expect(startAgentSandbox).toHaveBeenCalledWith(namespace, agentName));
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: 'Agent' })).toHaveAttribute('aria-selected', 'true'),
+    );
+  });
+
   it('should not start when the status flips to Running while the dialog is open', async () => {
     jest.mocked(getAgentSandbox).mockResolvedValue(buildStoppedDevWorkspace());
 

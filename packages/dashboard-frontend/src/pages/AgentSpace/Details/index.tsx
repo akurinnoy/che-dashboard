@@ -359,13 +359,14 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
         if (this.isUnmounted || this.actionRequestToken !== requestToken) {
           return;
         }
-        this.setState({
+        this.setState(previous => ({
           devworkspace: updated,
           pendingAction: undefined,
           pendingDevworkspace: undefined,
           isActionPending: false,
           error: undefined,
-        });
+          activeTabKey: this.activeTabKeyFor(updated, previous.activeTabKey),
+        }));
       })
       .catch(e => {
         if (this.isUnmounted || this.actionRequestToken !== requestToken) {
