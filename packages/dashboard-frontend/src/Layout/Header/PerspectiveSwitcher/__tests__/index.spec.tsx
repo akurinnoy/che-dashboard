@@ -46,6 +46,14 @@ describe('PerspectiveSwitcher', () => {
     expect(screen.getByTestId('perspective-switcher-toggle')).toHaveAccessibleName('Agents');
   });
 
+  test('exposes the workspaces label as the toggle accessible name', () => {
+    const store = new MockStoreBuilder().withClusterConfig({ agentSandboxEnabled: true }).build();
+
+    render(getComponent(store, createMemoryHistory(), '/workspaces'));
+
+    expect(screen.getByTestId('perspective-switcher-toggle')).toHaveAccessibleName('Workspaces');
+  });
+
   test('switching to the agent space navigates and updates the perspective', async () => {
     const store = new MockStoreBuilder().withClusterConfig({ agentSandboxEnabled: true }).build();
     const history = createMemoryHistory();

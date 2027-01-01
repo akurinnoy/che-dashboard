@@ -165,6 +165,20 @@ describe('AgentSpaceDetails', () => {
     expect(heading.parentElement).toHaveClass('headerTitle');
   });
 
+  it('should render the Stopped header badge with the shared purple moon treatment', async () => {
+    jest.mocked(getAgentSandbox).mockResolvedValue(buildStoppedDevWorkspace());
+
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Stopped'),
+    );
+
+    const badge = screen.getByTestId('agent-details-status-badge');
+    expect(badge).toHaveClass('pf-m-purple');
+    expect(badge.querySelector('.pf-v6-c-label__icon svg')).toBeTruthy();
+  });
+
   // Source-pin: jsdom does not apply CSS modules, so this asserts the rule
   // text, not layout behavior — accepted as a pin.
   it('should let the inline header row wrap for long agent names', () => {
