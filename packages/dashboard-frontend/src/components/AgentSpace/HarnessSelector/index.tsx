@@ -65,7 +65,15 @@ const HarnessSelector: React.FunctionComponent<Props> = ({
       </PanelHeader>
       <PanelMain>
         <PanelMainBody>
-          <FormGroup fieldId="agent-harness-toggle" label="Harness" isRequired={true}>
+          <FormGroup
+            fieldId="agent-harness-toggle"
+            label={
+              <>
+                Harness <span className="pf-v6-screen-reader">required</span>
+              </>
+            }
+            isRequired={true}
+          >
             <Dropdown
               isOpen={isOpen}
               toggle={(toggleRef: React.Ref<MenuToggleElement>) => (
