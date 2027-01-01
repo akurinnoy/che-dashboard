@@ -24,3 +24,13 @@
 .currentCrumb {
   font-weight: var(--pf-t--global--font--weight--body--bold);
 }
+
+.startingPanel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pf-t--global--spacer--sm);
+  align-items: center;
+  justify-content: center;
+
+  text-align: center;
+}

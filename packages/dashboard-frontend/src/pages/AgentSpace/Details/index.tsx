@@ -551,7 +551,7 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
   private renderStartingPanel(): React.ReactElement {
     const sandboxName = this.state.devworkspace?.metadata.name ?? this.props.agentName;
     return (
-      <div data-testid="agent-starting-panel" role="status">
+      <div className={styles.startingPanel} data-testid="agent-starting-panel" role="status">
         {/* decorative next to the visible heading below */}
         <Spinner size="lg" aria-hidden="true" />
         <Title headingLevel="h2" data-testid="agent-starting-headline">

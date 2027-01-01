@@ -376,6 +376,38 @@ describe('AgentSpaceDetails', () => {
     expect(screen.queryByText('Repository')).toBeNull();
   });
 
+  it('should center the starting panel as a column with the spinner above the copy', async () => {
+    jest.mocked(getAgentSandbox).mockResolvedValue(buildStartingDevWorkspace());
+
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Starting'),
+    );
+
+    const panel = screen.getByTestId('agent-starting-panel');
+    expect(panel).toHaveClass('startingPanel');
+    expect(panel).toHaveAttribute('role', 'status');
+
+    const [spinner, headline, progress] = Array.from(panel.children);
+    expect(spinner).toHaveClass('pf-v6-c-spinner');
+    expect(spinner).toHaveAttribute('aria-hidden', 'true');
+    expect(headline).toBe(screen.getByTestId('agent-starting-headline'));
+    expect(progress).toBe(screen.getByTestId('agent-starting-progress'));
+  });
+
+  // Source-pin: jsdom does not apply CSS modules, so this asserts the rule
+  // text, not layout behavior — accepted as a pin.
+  it('should center the starting panel content in the stylesheet', () => {
+    const css = fs.readFileSync(path.join(__dirname, '..', 'index.module.css'), 'utf-8');
+    const panelRule = /\.startingPanel\s*\{[^}]*\}/.exec(css)?.[0] ?? '';
+
+    expect(panelRule).toContain('display: flex');
+    expect(panelRule).toContain('flex-direction: column');
+    expect(panelRule).toContain('align-items: center');
+    expect(panelRule).toContain('justify-content: center');
+  });
+
   it('should expose the starting panel as a status live region', async () => {
     jest.mocked(getAgentSandbox).mockResolvedValue(buildStartingDevWorkspace());
 
