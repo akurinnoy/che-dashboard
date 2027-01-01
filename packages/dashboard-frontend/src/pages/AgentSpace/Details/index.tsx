@@ -180,13 +180,23 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
    */
   private deleteRequestToken = 0;
   private actionRequestToken = 0;
+  /** Identifies the latest agent fetch so a stale response cannot write a newer agent's page. */
+  private fetchRequestToken = 0;
 
   public componentDidMount(): void {
+    this.subscribeWatch();
+    this.fetchAgentSandbox();
+  }
+
+  private subscribeWatch(): void {
     const { namespace, agentName } = this.props;
     this.watchHandle = subscribeAgentSandboxWatch(
       namespace,
       agentName,
       devworkspace => {
+        if (this.props.namespace !== namespace || this.props.agentName !== agentName) {
+          return;
+        }
         this.watchDeliveredUpdate = true;
         this.setState(previous => ({
           devworkspace,
@@ -195,14 +205,25 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
         }));
       },
       () => {
+        if (this.props.namespace !== namespace || this.props.agentName !== agentName) {
+          return;
+        }
         this.watchDeliveredUpdate = true;
         this.setState({ deleted: true });
       },
     );
+  }
 
+  private fetchAgentSandbox(): void {
+    const { namespace, agentName } = this.props;
+    const requestToken = ++this.fetchRequestToken;
     getAgentSandbox(namespace, agentName)
       .then(devworkspace => {
-        if (this.isUnmounted || this.watchDeliveredUpdate) {
+        if (
+          this.isUnmounted ||
+          this.watchDeliveredUpdate ||
+          this.fetchRequestToken !== requestToken
+        ) {
           return;
         }
         this.setState(previous => ({
@@ -211,7 +232,11 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
         }));
       })
       .catch(e => {
-        if (this.isUnmounted || this.watchDeliveredUpdate) {
+        if (
+          this.isUnmounted ||
+          this.watchDeliveredUpdate ||
+          this.fetchRequestToken !== requestToken
+        ) {
           return;
         }
         this.setState({ error: helpers.errors.getMessage(e) });
@@ -219,11 +244,30 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
   }
 
   public componentDidUpdate(prevProps: Props): void {
+    const agentChanged =
+      prevProps.namespace !== this.props.namespace || prevProps.agentName !== this.props.agentName;
+    if (agentChanged) {
+      this.userSelectedTab = false;
+      this.watchDeliveredUpdate = false;
+      this.watchHandle?.unsubscribe();
+      this.subscribeWatch();
+      this.fetchAgentSandbox();
+      this.setState({
+        devworkspace: undefined,
+        error: undefined,
+        deleted: false,
+        activeTabKey: this.getActiveTabKey(),
+      });
+      return;
+    }
     if (prevProps.tabId !== this.props.tabId) {
-      if (this.props.tabId !== undefined) {
-        this.userSelectedTab = true;
-      }
-      this.setState({ activeTabKey: this.getActiveTabKey() });
+      this.userSelectedTab = this.props.tabId !== undefined;
+      const current = this.getActiveTabKey();
+      this.setState({
+        activeTabKey: this.state.devworkspace
+          ? this.activeTabKeyFor(this.state.devworkspace, current)
+          : current,
+      });
     }
   }
 

@@ -306,6 +306,70 @@ describe('AgentSpaceDetails', () => {
     expect(screen.getByRole('tab', { name: 'Agent' })).toHaveAttribute('aria-selected', 'false');
   });
 
+  it('should reset tab automation and re-watch when navigating to another agent', async () => {
+    const store = buildStore(true, true);
+    const view = render(buildComponent(store, navigateMock, namespace, agentName, undefined));
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running'),
+    );
+    fireEvent.click(screen.getByRole('tab', { name: 'Events' }));
+    expect(screen.getByRole('tab', { name: 'Events' })).toHaveAttribute('aria-selected', 'true');
+
+    jest.mocked(getAgentSandbox).mockResolvedValue(buildStartingDevWorkspace('agent-b'));
+    view.rerender(buildComponent(store, navigateMock, namespace, 'agent-b', undefined));
+
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: 'Agent' })).toHaveAttribute('aria-selected', 'true'),
+    );
+    expect(subscribeAgentSandboxWatch).toHaveBeenLastCalledWith(
+      namespace,
+      'agent-b',
+      expect.any(Function),
+      expect.any(Function),
+    );
+
+    const watchCalls = jest.mocked(subscribeAgentSandboxWatch).mock.calls;
+    const watchCallback = watchCalls[watchCalls.length - 1][2];
+    act(() => {
+      watchCallback(buildStartingDevWorkspace('agent-b'));
+    });
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Starting'),
+    );
+    expect(screen.getByRole('tab', { name: 'Agent' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('should keep a deep-linked tab on a Starting refresh and apply the default precedence on Back', async () => {
+    jest.mocked(getAgentSandbox).mockResolvedValue(buildStartingDevWorkspace());
+    const store = buildStore(true, true);
+    const view = render(buildComponent(store, navigateMock, namespace, agentName, 'events'));
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Starting'),
+    );
+    expect(screen.getByRole('tab', { name: 'Events' })).toHaveAttribute('aria-selected', 'true');
+
+    const watchCallback = jest.mocked(subscribeAgentSandboxWatch).mock.calls[0][2];
+    act(() => {
+      watchCallback(buildStartingDevWorkspace());
+    });
+
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: 'Events' })).toHaveAttribute('aria-selected', 'true'),
+    );
+
+    // browser Back to the bare route: no routed tab, no user click, so the
+    // Starting auto-select applies again
+    view.rerender(buildComponent(store, navigateMock, namespace, agentName, undefined));
+
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: 'Agent' })).toHaveAttribute('aria-selected', 'true'),
+    );
+    expect(screen.getByRole('tab', { name: 'Events' })).toHaveAttribute('aria-selected', 'false');
+  });
+
   it('should render the tabs in the approved order', async () => {
     renderComponent(true);
 
@@ -1267,11 +1331,11 @@ describe('AgentSpaceDetails', () => {
     } as devfileApi.DevWorkspace;
   }
 
-  function buildStartingDevWorkspace(): devfileApi.DevWorkspace {
+  function buildStartingDevWorkspace(name: string = agentName): devfileApi.DevWorkspace {
     return {
       apiVersion: 'workspace.devfile.io/v1alpha2',
       kind: 'DevWorkspace',
-      metadata: { name: agentName, namespace, uid: 'test-uid' },
+      metadata: { name, namespace, uid: 'test-uid' },
       spec: {
         started: true,
         template: {
@@ -1296,29 +1360,44 @@ describe('AgentSpaceDetails', () => {
     return { items: events, metadata: {} } as api.IEventList;
   }
 
+  function buildStore(agentSandboxEnabled: boolean, seedDefaultNamespace: boolean) {
+    const storeBuilder = new MockStoreBuilder().withClusterConfig({ agentSandboxEnabled });
+    if (seedDefaultNamespace) {
+      storeBuilder.withInfrastructureNamespace(defaultNamespaces);
+    }
+    return storeBuilder.build();
+  }
+
+  function buildComponent(
+    store: ReturnType<typeof buildStore>,
+    navigate: NavigateFunction,
+    componentNamespace: string,
+    componentAgentName: string,
+    tabId: string | undefined,
+  ): React.ReactElement {
+    return (
+      <Provider store={store}>
+        <MemoryRouter>
+          <AgentSpaceDetails
+            navigate={navigate}
+            namespace={componentNamespace}
+            agentName={componentAgentName}
+            tabId={tabId}
+          />
+        </MemoryRouter>
+      </Provider>
+    );
+  }
+
   function renderComponent(
     agentSandboxEnabled: boolean,
     navigate: NavigateFunction = navigateMock,
     componentNamespace: string = namespace,
     tabId: string | undefined = undefined,
     seedDefaultNamespace: boolean = true,
+    componentAgentName: string = agentName,
   ): ReturnType<typeof render> {
-    const storeBuilder = new MockStoreBuilder().withClusterConfig({ agentSandboxEnabled });
-    if (seedDefaultNamespace) {
-      storeBuilder.withInfrastructureNamespace(defaultNamespaces);
-    }
-    const store = storeBuilder.build();
-    return render(
-      <Provider store={store}>
-        <MemoryRouter>
-          <AgentSpaceDetails
-            navigate={navigate}
-            namespace={componentNamespace}
-            agentName={agentName}
-            tabId={tabId}
-          />
-        </MemoryRouter>
-      </Provider>,
-    );
+    const store = buildStore(agentSandboxEnabled, seedDefaultNamespace);
+    return render(buildComponent(store, navigate, componentNamespace, componentAgentName, tabId));
   }
 });
