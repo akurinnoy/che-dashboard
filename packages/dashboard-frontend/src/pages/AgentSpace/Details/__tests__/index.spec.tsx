@@ -762,6 +762,87 @@ describe('AgentSpaceDetails', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('should not start when the status flips to Running while the dialog is open', async () => {
+    jest.mocked(getAgentSandbox).mockResolvedValue(buildStoppedDevWorkspace());
+
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Stopped'),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    expect(screen.getByRole('dialog', { name: 'Start agent?' })).toBeInTheDocument();
+
+    const watchCallback = jest.mocked(subscribeAgentSandboxWatch).mock.calls[0][2];
+    act(() => {
+      watchCallback(buildDevWorkspace());
+    });
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running'),
+    );
+
+    fireEvent.click(
+      within(screen.getByRole('dialog', { name: 'Start agent?' })).getByRole('button', {
+        name: 'Confirm',
+      }),
+    );
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(startAgentSandbox).not.toHaveBeenCalled();
+  });
+
+  it('should not stop when the status flips to Stopped while the dialog is open', async () => {
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running'),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+    expect(screen.getByRole('dialog', { name: 'Stop agent?' })).toBeInTheDocument();
+
+    const watchCallback = jest.mocked(subscribeAgentSandboxWatch).mock.calls[0][2];
+    act(() => {
+      watchCallback(buildStoppedDevWorkspace());
+    });
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Stopped'),
+    );
+
+    fireEvent.click(
+      within(screen.getByRole('dialog', { name: 'Stop agent?' })).getByRole('button', {
+        name: 'Confirm',
+      }),
+    );
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(stopAgentSandbox).not.toHaveBeenCalled();
+  });
+
+  it('should not delete when the guard refuses at confirm time', async () => {
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running'),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(screen.getByRole('dialog', { name: 'Delete agent?' })).toBeInTheDocument();
+
+    jest.mocked(isSandboxRequestable).mockReturnValue(false);
+    fireEvent.click(
+      within(screen.getByRole('dialog', { name: 'Delete agent?' })).getByRole('button', {
+        name: 'Delete',
+      }),
+    );
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(deleteAgentSandbox).not.toHaveBeenCalled();
+  });
+
   it('should show the failure in the alert and keep the page when the stop confirmation fails', async () => {
     jest
       .mocked(stopAgentSandbox)

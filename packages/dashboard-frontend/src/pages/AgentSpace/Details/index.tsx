@@ -250,8 +250,22 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
 
   private confirmAction(): void {
     const { namespace, agentName } = this.props;
-    const { pendingAction } = this.state;
+    const { pendingAction, devworkspace } = this.state;
     if (pendingAction === undefined) {
+      return;
+    }
+    // The status may have flipped while the confirmation was open, so the
+    // action is re-validated against the current DevWorkspace before dispatch.
+    if (!isSandboxRequestable(devworkspace)) {
+      this.cancelAction();
+      return;
+    }
+    const status = getAgentStatus(devworkspace, undefined).status;
+    if (
+      (pendingAction === 'start' && !canStartAgent(status)) ||
+      (pendingAction === 'stop' && !canStopAgent(status))
+    ) {
+      this.cancelAction();
       return;
     }
 
@@ -305,6 +319,11 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
 
   private confirmDelete(skipCleanup: boolean): void {
     const { namespace, agentName } = this.props;
+    // The sandbox may have disappeared while the confirmation was open.
+    if (!isSandboxRequestable(this.state.devworkspace)) {
+      this.cancelDelete();
+      return;
+    }
     const requestToken = ++this.deleteRequestToken;
     this.setState({ isDeletePending: true, deleteError: undefined });
     deleteAgentSandbox(namespace, agentName, skipCleanup)
