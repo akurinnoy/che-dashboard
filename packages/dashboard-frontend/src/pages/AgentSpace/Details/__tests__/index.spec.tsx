@@ -355,6 +355,46 @@ describe('AgentSpaceDetails', () => {
     expect(screen.getByRole('tab', { name: 'Agent' })).toHaveAttribute('aria-selected', 'true');
   });
 
+  it('should discard a late response from the previously viewed agent', async () => {
+    let resolveAgentA!: (devworkspace: devfileApi.DevWorkspace) => void;
+    jest.mocked(getAgentSandbox).mockReturnValueOnce(
+      new Promise<devfileApi.DevWorkspace>(resolve => {
+        resolveAgentA = resolve;
+      }),
+    );
+    jest.mocked(getAgentSandbox).mockResolvedValueOnce(buildStartingDevWorkspace('agent-b'));
+
+    const store = buildStore(true, true);
+    const view = render(buildComponent(store, navigateMock, namespace, agentName, undefined));
+    const agentAWatchCallback = jest.mocked(subscribeAgentSandboxWatch).mock.calls[0][2];
+
+    view.rerender(buildComponent(store, navigateMock, namespace, 'agent-b', undefined));
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Starting'),
+    );
+    expect(screen.getByRole('tab', { name: 'Agent' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('agent-b');
+
+    // the previous agent's fetch resolves late: it must not clobber B
+    await act(async () => {
+      resolveAgentA(buildDevWorkspace());
+    });
+
+    expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Starting');
+    expect(screen.getByRole('tab', { name: 'Agent' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('agent-b');
+
+    // the previous agent's watch callback is stale too: it must be ignored
+    act(() => {
+      agentAWatchCallback(buildDevWorkspace());
+    });
+
+    expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Starting');
+    expect(screen.getByRole('tab', { name: 'Agent' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('agent-b');
+  });
+
   it('should keep a deep-linked tab on a Starting refresh and apply the default precedence on Back', async () => {
     jest.mocked(getAgentSandbox).mockResolvedValue(buildStartingDevWorkspace());
     const store = buildStore(true, true);
