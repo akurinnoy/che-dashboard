@@ -190,8 +190,20 @@ describe('AgentsTable', () => {
     expect(age).toHaveTextContent('30 minutes ago');
     expect(age).toHaveTextContent(formatAbsoluteDate(freshTimestamp.getTime()));
     const srAbsolute = within(age).getByText(formatAbsoluteDate(freshTimestamp.getTime()));
-    expect(srAbsolute).toHaveClass('pf-v6-screen-reader');
+    expect(srAbsolute).toHaveClass('visuallyHidden');
     expect(srAbsolute).not.toHaveAttribute('aria-hidden');
+  });
+
+  test('renders an old absolute age once without a screen-reader duplicate', () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-12-28T12:00:00Z'));
+
+    renderComponent();
+
+    const oldRow = screen.getByRole('row', { name: /agent-stopped-after-failure/ });
+    const age = within(oldRow).getByRole('time');
+    expect(age.textContent).toBe('2026-12-15T09:30:00.000Z');
+    expect(age.querySelector('.visuallyHidden')).toBeNull();
   });
 
   test('renders exactly the Start, Stop, Delete kebab actions per row', () => {

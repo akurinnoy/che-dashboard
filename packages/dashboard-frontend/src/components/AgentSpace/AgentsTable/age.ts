@@ -35,6 +35,16 @@ const MS_PER_HOUR = 3_600_000;
 const MS_PER_DAY = 86_400_000;
 
 /**
+ * Whether an age renders as relative text ("Just now", "N ... ago") in the
+ * agents list. Future timestamps and ages beyond the seven-day window render
+ * absolute, so they must not get the relative-only screen-reader duplicate.
+ */
+export function isRelativeAge(timestampMs: number, nowMs: number = Date.now()): boolean {
+  const ageMs = nowMs - timestampMs;
+  return ageMs >= 0 && ageMs <= RELATIVE_AGE_LIMIT_DAYS * MS_PER_DAY;
+}
+
+/**
  * Formats the age of an agent sandbox row: relative ("Just now",
  * "N minutes/hours/days ago") within the first seven days, and the shared
  * absolute rendering beyond that. A future timestamp (clock skew) renders
@@ -48,7 +58,7 @@ export function formatAgentAge(timestampMs: number, nowMs: number = Date.now()):
   if (ageMs < 0) {
     return formatDate(timestampMs);
   }
-  if (ageMs > RELATIVE_AGE_LIMIT_DAYS * MS_PER_DAY) {
+  if (!isRelativeAge(timestampMs, nowMs)) {
     return getFormattedDate(timestampMs);
   }
   if (ageMs < MS_PER_MINUTE) {

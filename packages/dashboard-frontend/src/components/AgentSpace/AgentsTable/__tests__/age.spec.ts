@@ -10,7 +10,7 @@
  *   Red Hat, Inc. - initial API and implementation
  */
 
-import { formatAgentAge } from '@/components/AgentSpace/AgentsTable/age';
+import { formatAbsoluteDate, formatAgentAge } from '@/components/AgentSpace/AgentsTable/age';
 import { formatDate, getFormattedDate } from '@/services/helpers/dates';
 
 const NOW = new Date('2026-12-28T12:00:00Z').getTime();
@@ -48,5 +48,13 @@ describe('formatAgentAge', () => {
     // clock skew must not read as a relative age ("in 1 minute")
     expect(formatAgentAge(future, NOW)).toBe(formatDate(future));
     expect(formatAgentAge(future, NOW)).not.toMatch(/^in /);
+  });
+});
+
+describe('formatAbsoluteDate', () => {
+  test('renders a year-bearing absolute timestamp', () => {
+    expect(formatAbsoluteDate(new Date(2026, 11, 28, 11, 30).getTime())).toBe(
+      'Dec 28, 2026, 11:30 a.m.',
+    );
   });
 });

@@ -15,7 +15,12 @@ import { EllipsisVIcon } from '@patternfly/react-icons';
 import { ActionsColumn, IAction, Table, Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table';
 import React from 'react';
 
-import { formatAbsoluteDate, formatAgentAge } from '@/components/AgentSpace/AgentsTable/age';
+import {
+  formatAbsoluteDate,
+  formatAgentAge,
+  isRelativeAge,
+} from '@/components/AgentSpace/AgentsTable/age';
+import styles from '@/components/AgentSpace/AgentsTable/age.module.css';
 import {
   AgentStatus,
   canStartAgent,
@@ -68,32 +73,40 @@ interface AgentAge {
   text: string;
   dateTime: string | undefined;
   absolute: string | undefined;
+  isRelative: boolean;
 }
 
 function getAge(devworkspace: devfileApi.DevWorkspace): AgentAge {
   const created = devworkspace.metadata.creationTimestamp;
   if (!created) {
-    return { text: EMPTY_VALUE, dateTime: undefined, absolute: undefined };
+    return { text: EMPTY_VALUE, dateTime: undefined, absolute: undefined, isRelative: false };
   }
   const createdMs = new Date(created).getTime();
   if (Number.isNaN(createdMs)) {
-    return { text: EMPTY_VALUE, dateTime: undefined, absolute: undefined };
+    return { text: EMPTY_VALUE, dateTime: undefined, absolute: undefined, isRelative: false };
   }
   return {
     text: formatAgentAge(createdMs),
     dateTime: new Date(createdMs).toISOString(),
     absolute: formatAbsoluteDate(createdMs),
+    isRelative: isRelativeAge(createdMs),
   };
 }
 
 function renderAge(devworkspace: devfileApi.DevWorkspace): React.ReactNode {
-  const { text, dateTime, absolute } = getAge(devworkspace);
+  const { text, dateTime, absolute, isRelative } = getAge(devworkspace);
   if (dateTime === undefined || absolute === undefined) {
     return text;
   }
   return (
     <time dateTime={dateTime} title={absolute}>
-      {text} <span className="pf-v6-screen-reader">{absolute}</span>
+      {text}
+      {isRelative ? (
+        <>
+          {' '}
+          <span className={styles.visuallyHidden}>{absolute}</span>
+        </>
+      ) : null}
     </time>
   );
 }
