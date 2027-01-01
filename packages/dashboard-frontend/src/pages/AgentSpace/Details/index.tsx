@@ -170,7 +170,7 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
    * Whether the user explicitly chose a tab during this visit. The Starting
    * default may select the Agent tab only until the user makes that choice.
    */
-  private hasUserSelectedTab = false;
+  private hasExplicitTabSelection = false;
   /**
    * Request tokens of the in-flight lifecycle requests. Each confirmation
    * captures the current value and a cancel invalidates it; a resolution is
@@ -248,7 +248,7 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
     const agentChanged =
       prevProps.namespace !== this.props.namespace || prevProps.agentName !== this.props.agentName;
     if (agentChanged) {
-      this.hasUserSelectedTab = false;
+      this.hasExplicitTabSelection = false;
       this.watchDeliveredUpdate = false;
       this.actionRequestToken++;
       this.deleteRequestToken++;
@@ -270,7 +270,7 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
       return;
     }
     if (prevProps.tabId !== this.props.tabId) {
-      this.hasUserSelectedTab = this.getRoutedTab() !== undefined;
+      this.hasExplicitTabSelection = this.getRoutedTab() !== undefined;
       const current = this.getActiveTabKey();
       this.setState({
         activeTabKey: this.state.devworkspace
@@ -297,6 +297,8 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
    * The tab to show after a DevWorkspace update, by precedence: a routed tab
    * or an explicit user choice keeps the current tab; otherwise a Starting
    * sandbox selects Agent and every other status falls back to Overview.
+   * Stopped and Failed intentionally land on Overview: only Starting
+   * auto-selects the Agent tab.
    *
    * The Starting auto-select is presentation-layer only: the URL is not
    * rewritten, so the URL remains the source of truth. The Overview frame
@@ -306,7 +308,7 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
     devworkspace: devfileApi.DevWorkspace,
     current: AgentDetailsTab,
   ): AgentDetailsTab {
-    if (this.hasUserSelectedTab || this.getRoutedTab() !== undefined) {
+    if (this.hasExplicitTabSelection || this.getRoutedTab() !== undefined) {
       return current;
     }
     return getAgentStatus(devworkspace, undefined).status === 'Starting' ? 'agent' : 'overview';
@@ -318,7 +320,7 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
       return;
     }
     if (tab !== this.state.activeTabKey) {
-      this.hasUserSelectedTab = true;
+      this.hasExplicitTabSelection = true;
     }
     this.props.navigate(
       buildAgentSpaceDetailsTabLocation(this.props.namespace, this.props.agentName, tab),

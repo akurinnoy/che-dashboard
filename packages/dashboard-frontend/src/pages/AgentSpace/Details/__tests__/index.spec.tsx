@@ -911,6 +911,27 @@ describe('AgentSpaceDetails', () => {
     expect(screen.getByRole('tab', { name: 'Agent' })).toHaveAttribute('aria-selected', 'true');
   });
 
+  it('should keep a routed tab when Starting becomes Running', async () => {
+    jest.mocked(getAgentSandbox).mockResolvedValue(buildStartingDevWorkspace());
+
+    renderComponent(true, navigateMock, namespace, 'events');
+
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: 'Events' })).toHaveAttribute('aria-selected', 'true'),
+    );
+
+    const watchCallback = jest.mocked(subscribeAgentSandboxWatch).mock.calls[0][2];
+    act(() => {
+      watchCallback(buildDevWorkspace());
+    });
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running'),
+    );
+    expect(screen.getByRole('tab', { name: 'Events' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByTestId('sandbox-terminal-stub')).toBeNull();
+  });
+
   it('should show the live status delivered by the watch', async () => {
     jest.mocked(getAgentSandbox).mockResolvedValue(buildStoppedDevWorkspace());
     renderComponent(true);
