@@ -826,6 +826,28 @@ describe('AgentSpaceDetails', () => {
     expect(terminalStub).toHaveAttribute('data-agent-name', agentName);
   });
 
+  it('should show a loading state instead of the terminal while the routed agent tab has no status', async () => {
+    let resolveFetch!: (devworkspace: devfileApi.DevWorkspace) => void;
+    jest.mocked(getAgentSandbox).mockReturnValue(
+      new Promise<devfileApi.DevWorkspace>(resolve => {
+        resolveFetch = resolve;
+      }),
+    );
+
+    renderComponent(true, navigateMock, namespace, 'agent');
+
+    expect(screen.getByTestId('agent-terminal-loading')).toBeInTheDocument();
+    expect(screen.queryByTestId('sandbox-terminal-stub')).toBeNull();
+
+    await act(async () => {
+      resolveFetch(buildStartingDevWorkspace());
+    });
+
+    await waitFor(() => expect(screen.getByTestId('agent-starting-panel')).toBeInTheDocument());
+    expect(screen.queryByTestId('agent-terminal-loading')).toBeNull();
+    expect(screen.queryByTestId('sandbox-terminal-stub')).toBeNull();
+  });
+
   it('should mount a terminal only while its tab is active', async () => {
     renderComponent(true);
 

@@ -653,6 +653,9 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
     if (this.state.activeTabKey !== tab) {
       return null;
     }
+    if (this.state.devworkspace === undefined) {
+      return <Spinner data-testid="agent-terminal-loading" aria-label="Loading agent" />;
+    }
     return (
       <SandboxTerminal
         namespace={this.props.namespace}
