@@ -75,7 +75,8 @@ export class AgentSamplesList extends React.PureComponent<Props> {
         onKeyDown={event => this.handleKeyDown(event, sample)}
         tabIndex={0}
         role="button"
-        aria-labelledby={`${this.getCardTitleId(sample)} ${this.getCardDescriptionId(sample)}`}
+        aria-labelledby={this.getCardTitleId(sample)}
+        aria-describedby={this.getCardDescriptionId(sample)}
         aria-disabled={this.props.isCreating}
         data-testid="agent-sample-card"
       >

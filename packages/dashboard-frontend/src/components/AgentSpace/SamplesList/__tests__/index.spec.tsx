@@ -147,17 +147,22 @@ describe('AgentSamplesList', () => {
     expect(screen.getByTestId('agent-sample-card-cta')).toHaveClass('pf-m-disabled');
   });
 
-  test('labels the card with its visible title and description', () => {
+  test('labels the card with its title and describes it with the description', () => {
     renderComponent();
 
     const card = screen.getByTestId('agent-sample-card');
     expect(card).not.toHaveAttribute('aria-label');
     expect(card).toHaveAttribute(
       'aria-labelledby',
-      'agent-sample-card-universal-developer-agent-title agent-sample-card-universal-developer-agent-description',
+      'agent-sample-card-universal-developer-agent-title',
     );
-    expect(card).toHaveAccessibleName(
-      'Universal Developer Agent Image An agent on the Universal Developer Image with an empty /sandbox. No repository is cloned.',
+    expect(card).toHaveAttribute(
+      'aria-describedby',
+      'agent-sample-card-universal-developer-agent-description',
+    );
+    expect(card).toHaveAccessibleName('Universal Developer Agent Image');
+    expect(card).toHaveAccessibleDescription(
+      'An agent on the Universal Developer Image with an empty /sandbox. No repository is cloned.',
     );
   });
 
