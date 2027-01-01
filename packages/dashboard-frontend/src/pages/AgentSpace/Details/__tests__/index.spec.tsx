@@ -849,6 +849,17 @@ describe('AgentSpaceDetails', () => {
     );
   });
 
+  it('should treat an unknown route tab id as the bare route for tab automation', async () => {
+    jest.mocked(getAgentSandbox).mockResolvedValue(buildStartingDevWorkspace());
+
+    renderComponent(true, navigateMock, namespace, 'bogus');
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Starting'),
+    );
+    expect(screen.getByRole('tab', { name: 'Agent' })).toHaveAttribute('aria-selected', 'true');
+  });
+
   it('should show the live status delivered by the watch', async () => {
     jest.mocked(getAgentSandbox).mockResolvedValue(buildStoppedDevWorkspace());
     renderComponent(true);

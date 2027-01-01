@@ -269,7 +269,7 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
       return;
     }
     if (prevProps.tabId !== this.props.tabId) {
-      this.hasUserSelectedTab = this.props.tabId !== undefined;
+      this.hasUserSelectedTab = this.getRoutedTab() !== undefined;
       const current = this.getActiveTabKey();
       this.setState({
         activeTabKey: this.state.devworkspace
@@ -284,8 +284,12 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
     this.watchHandle?.unsubscribe();
   }
 
+  private getRoutedTab(): AgentDetailsTab | undefined {
+    return AGENT_DETAILS_TABS.find(tab => tab === this.props.tabId);
+  }
+
   private getActiveTabKey(): AgentDetailsTab {
-    return AGENT_DETAILS_TABS.find(tab => tab === this.props.tabId) ?? 'overview';
+    return this.getRoutedTab() ?? 'overview';
   }
 
   /**
@@ -301,7 +305,7 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
     devworkspace: devfileApi.DevWorkspace,
     current: AgentDetailsTab,
   ): AgentDetailsTab {
-    if (this.hasUserSelectedTab || this.props.tabId !== undefined) {
+    if (this.hasUserSelectedTab || this.getRoutedTab() !== undefined) {
       return current;
     }
     return getAgentStatus(devworkspace, undefined).status === 'Starting' ? 'agent' : 'overview';
