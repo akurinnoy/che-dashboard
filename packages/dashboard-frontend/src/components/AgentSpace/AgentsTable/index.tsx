@@ -11,7 +11,7 @@
  */
 
 import { Button, Label, LabelProps, MenuToggle } from '@patternfly/react-core';
-import { EllipsisVIcon } from '@patternfly/react-icons';
+import { EllipsisVIcon, MoonIcon } from '@patternfly/react-icons';
 import { ActionsColumn, IAction, Table, Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table';
 import React from 'react';
 
@@ -45,7 +45,9 @@ export type Props = {
 
 const COLUMNS = ['Status', 'Name', 'Repository', 'Harness', 'Age'];
 
-export function getStatusLabelProps(status: AgentStatus): Pick<LabelProps, 'status' | 'color'> {
+export function getStatusLabelProps(
+  status: AgentStatus,
+): Pick<LabelProps, 'status' | 'color' | 'icon'> {
   switch (status) {
     case 'Running':
       return { status: 'success' };
@@ -54,7 +56,7 @@ export function getStatusLabelProps(status: AgentStatus): Pick<LabelProps, 'stat
     case 'Failed':
       return { status: 'danger' };
     case 'Stopped':
-      return { color: 'grey' };
+      return { color: 'purple', icon: <MoonIcon /> };
   }
 }
 
