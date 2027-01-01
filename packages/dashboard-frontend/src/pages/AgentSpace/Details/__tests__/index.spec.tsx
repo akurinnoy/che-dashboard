@@ -395,6 +395,98 @@ describe('AgentSpaceDetails', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('agent-b');
   });
 
+  it('should close the delete confirmation when navigating to another agent', async () => {
+    const store = buildStore(true, true);
+    const view = render(buildComponent(store, navigateMock, namespace, agentName, undefined));
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running'),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(screen.getByRole('dialog', { name: 'Delete agent?' })).toBeInTheDocument();
+
+    jest.mocked(getAgentSandbox).mockResolvedValue(buildStartingDevWorkspace('agent-b'));
+    view.rerender(buildComponent(store, navigateMock, namespace, 'agent-b', undefined));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('should discard an in-flight start resolution from the previously viewed agent', async () => {
+    let resolveStart!: (devworkspace: devfileApi.DevWorkspace) => void;
+    jest.mocked(getAgentSandbox).mockResolvedValue(buildStoppedDevWorkspace());
+    jest.mocked(startAgentSandbox).mockReturnValue(
+      new Promise<devfileApi.DevWorkspace>(resolve => {
+        resolveStart = resolve;
+      }),
+    );
+
+    const store = buildStore(true, true);
+    const view = render(buildComponent(store, navigateMock, namespace, agentName, undefined));
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Stopped'),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    fireEvent.click(
+      within(screen.getByRole('dialog', { name: 'Start agent?' })).getByRole('button', {
+        name: 'Confirm',
+      }),
+    );
+    await waitFor(() => expect(startAgentSandbox).toHaveBeenCalledWith(namespace, agentName));
+
+    jest.mocked(getAgentSandbox).mockResolvedValue(buildStartingDevWorkspace('agent-b'));
+    view.rerender(buildComponent(store, navigateMock, namespace, 'agent-b', undefined));
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Starting'),
+    );
+
+    await act(async () => {
+      resolveStart(buildDevWorkspace());
+    });
+
+    expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Starting');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('agent-b');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('should not navigate away when an in-flight delete resolves after switching agents', async () => {
+    let resolveDelete!: () => void;
+    jest.mocked(deleteAgentSandbox).mockReturnValue(
+      new Promise<void>(resolve => {
+        resolveDelete = resolve;
+      }),
+    );
+
+    const store = buildStore(true, true);
+    const view = render(buildComponent(store, navigateMock, namespace, agentName, undefined));
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running'),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    fireEvent.click(
+      within(screen.getByRole('dialog', { name: 'Delete agent?' })).getByRole('button', {
+        name: 'Delete',
+      }),
+    );
+    await waitFor(() =>
+      expect(deleteAgentSandbox).toHaveBeenCalledWith(namespace, agentName, false),
+    );
+
+    jest.mocked(getAgentSandbox).mockResolvedValue(buildStartingDevWorkspace('agent-b'));
+    view.rerender(buildComponent(store, navigateMock, namespace, 'agent-b', undefined));
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Starting'),
+    );
+
+    await act(async () => {
+      resolveDelete();
+    });
+
+    expect(navigateMock).not.toHaveBeenCalledWith(ROUTE.AGENT_SPACE_LIST);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('agent-b');
+  });
+
   it('should keep a deep-linked tab on a Starting refresh and apply the default precedence on Back', async () => {
     jest.mocked(getAgentSandbox).mockResolvedValue(buildStartingDevWorkspace());
     const store = buildStore(true, true);

@@ -249,6 +249,8 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
     if (agentChanged) {
       this.hasUserSelectedTab = false;
       this.watchDeliveredUpdate = false;
+      this.actionRequestToken++;
+      this.deleteRequestToken++;
       this.watchHandle?.unsubscribe();
       this.subscribeWatch();
       this.fetchAgentSandbox();
@@ -257,6 +259,12 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
         error: undefined,
         deleted: false,
         activeTabKey: this.getActiveTabKey(),
+        pendingAction: undefined,
+        pendingDevworkspace: undefined,
+        isActionPending: false,
+        pendingDeleteDevworkspace: undefined,
+        isDeletePending: false,
+        deleteError: undefined,
       });
       return;
     }
@@ -349,6 +357,7 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
     }
 
     const requestToken = ++this.actionRequestToken;
+    const requestTarget = { namespace, agentName };
     this.setState({ isActionPending: true });
     const request =
       pendingAction === 'start'
@@ -356,7 +365,12 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
         : stopAgentSandbox(namespace, agentName);
     request
       .then(updated => {
-        if (this.isUnmounted || this.actionRequestToken !== requestToken) {
+        if (
+          this.isUnmounted ||
+          this.actionRequestToken !== requestToken ||
+          this.props.namespace !== requestTarget.namespace ||
+          this.props.agentName !== requestTarget.agentName
+        ) {
           return;
         }
         this.setState(previous => ({
@@ -369,7 +383,12 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
         }));
       })
       .catch(e => {
-        if (this.isUnmounted || this.actionRequestToken !== requestToken) {
+        if (
+          this.isUnmounted ||
+          this.actionRequestToken !== requestToken ||
+          this.props.namespace !== requestTarget.namespace ||
+          this.props.agentName !== requestTarget.agentName
+        ) {
           return;
         }
         this.setState({
@@ -405,10 +424,16 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
       return;
     }
     const requestToken = ++this.deleteRequestToken;
+    const requestTarget = { namespace, agentName };
     this.setState({ isDeletePending: true, deleteError: undefined });
     deleteAgentSandbox(namespace, agentName, skipCleanup)
       .then(() => {
-        if (this.isUnmounted || this.deleteRequestToken !== requestToken) {
+        if (
+          this.isUnmounted ||
+          this.deleteRequestToken !== requestToken ||
+          this.props.namespace !== requestTarget.namespace ||
+          this.props.agentName !== requestTarget.agentName
+        ) {
           return;
         }
         this.setState({
@@ -419,7 +444,12 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
         this.props.navigate(buildAgentSpaceListLocation());
       })
       .catch(e => {
-        if (this.isUnmounted || this.deleteRequestToken !== requestToken) {
+        if (
+          this.isUnmounted ||
+          this.deleteRequestToken !== requestToken ||
+          this.props.namespace !== requestTarget.namespace ||
+          this.props.agentName !== requestTarget.agentName
+        ) {
           return;
         }
         this.setState({ isDeletePending: false, deleteError: helpers.errors.getMessage(e) });
