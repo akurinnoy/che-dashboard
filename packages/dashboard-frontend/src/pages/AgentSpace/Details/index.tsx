@@ -167,6 +167,11 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
   /** Whether the watch already delivered a live update; once true, the initial fetch result is stale and ignored. */
   private watchDeliveredUpdate = false;
   /**
+   * Whether the user explicitly chose a tab during this visit. The Starting
+   * default may select the Agent tab only until the user makes that choice.
+   */
+  private userSelectedTab = false;
+  /**
    * Request tokens of the in-flight lifecycle requests. Each confirmation
    * captures the current value and a cancel invalidates it; a resolution is
    * only allowed to touch the page while the captured token is still the
@@ -183,7 +188,11 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
       agentName,
       devworkspace => {
         this.watchDeliveredUpdate = true;
-        this.setState({ devworkspace, error: undefined });
+        this.setState(previous => ({
+          devworkspace,
+          error: undefined,
+          activeTabKey: this.activeTabKeyFor(devworkspace, previous.activeTabKey),
+        }));
       },
       () => {
         this.watchDeliveredUpdate = true;
@@ -196,7 +205,10 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
         if (this.isUnmounted || this.watchDeliveredUpdate) {
           return;
         }
-        this.setState({ devworkspace });
+        this.setState(previous => ({
+          devworkspace,
+          activeTabKey: this.activeTabKeyFor(devworkspace, previous.activeTabKey),
+        }));
       })
       .catch(e => {
         if (this.isUnmounted || this.watchDeliveredUpdate) {
@@ -208,6 +220,9 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
 
   public componentDidUpdate(prevProps: Props): void {
     if (prevProps.tabId !== this.props.tabId) {
+      if (this.props.tabId !== undefined) {
+        this.userSelectedTab = true;
+      }
       this.setState({ activeTabKey: this.getActiveTabKey() });
     }
   }
@@ -221,11 +236,32 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
     return AGENT_DETAILS_TABS.find(tab => tab === this.props.tabId) ?? 'overview';
   }
 
+  /**
+   * The tab to show after a DevWorkspace update. A sandbox that is still
+   * provisioning lands on the Agent tab, unless the user already picked a
+   * tab during this visit; every other state keeps the current tab.
+   */
+  private activeTabKeyFor(
+    devworkspace: devfileApi.DevWorkspace,
+    current: AgentDetailsTab,
+  ): AgentDetailsTab {
+    return this.shouldSelectAgentTab(devworkspace) ? 'agent' : current;
+  }
+
+  private shouldSelectAgentTab(devworkspace: devfileApi.DevWorkspace): boolean {
+    return (
+      !this.userSelectedTab &&
+      this.props.tabId === undefined &&
+      getAgentStatus(devworkspace, undefined).status === 'Starting'
+    );
+  }
+
   private handleTabClick(eventKey: string | number): void {
     const tab = AGENT_DETAILS_TABS.find(candidate => candidate === eventKey);
     if (!tab) {
       return;
     }
+    this.userSelectedTab = true;
     this.props.navigate(
       buildAgentSpaceDetailsTabLocation(this.props.namespace, this.props.agentName, tab),
     );
