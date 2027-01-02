@@ -198,10 +198,11 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
           return;
         }
         this.watchDeliveredUpdate = true;
+        const previousStatus = this.getPreviousStatus();
         this.setState(previous => ({
           devworkspace,
           error: undefined,
-          activeTabKey: this.activeTabKeyFor(devworkspace, previous.activeTabKey),
+          activeTabKey: this.activeTabKeyFor(devworkspace, previous.activeTabKey, previousStatus),
         }));
       },
       () => {
@@ -226,10 +227,11 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
         ) {
           return;
         }
+        const previousStatus = this.getPreviousStatus();
         this.setState(previous => ({
           devworkspace,
           error: undefined,
-          activeTabKey: this.activeTabKeyFor(devworkspace, previous.activeTabKey),
+          activeTabKey: this.activeTabKeyFor(devworkspace, previous.activeTabKey, previousStatus),
         }));
       })
       .catch(e => {
@@ -274,7 +276,7 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
       const current = this.getActiveTabKey();
       this.setState({
         activeTabKey: this.state.devworkspace
-          ? this.activeTabKeyFor(this.state.devworkspace, current)
+          ? this.activeTabKeyForRouteChange(this.state.devworkspace, current)
           : current,
       });
     }
@@ -304,7 +306,36 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
    * rewritten, so the URL remains the source of truth. The Overview frame
    * rendered before the Starting status arrives is intentional.
    */
+  private getPreviousStatus(): AgentStatus | undefined {
+    return this.state.devworkspace
+      ? getAgentStatus(this.state.devworkspace, undefined).status
+      : undefined;
+  }
+
   private activeTabKeyFor(
+    devworkspace: devfileApi.DevWorkspace,
+    current: AgentDetailsTab,
+    previousStatus: AgentStatus | undefined,
+  ): AgentDetailsTab {
+    if (this.hasExplicitTabSelection || this.getRoutedTab() !== undefined) {
+      return current;
+    }
+    const nextStatus = getAgentStatus(devworkspace, undefined).status;
+    if (nextStatus !== 'Starting') {
+      return 'overview';
+    }
+    return previousStatus === 'Stopped' ||
+      previousStatus === 'Failed' ||
+      previousStatus === undefined
+      ? 'agent'
+      : current;
+  }
+
+  /**
+   * Tab default for a route change rather than a status update. A bare route
+   * keeps the default precedence: a Starting sandbox shows the Agent tab.
+   */
+  private activeTabKeyForRouteChange(
     devworkspace: devfileApi.DevWorkspace,
     current: AgentDetailsTab,
   ): AgentDetailsTab {
@@ -383,13 +414,14 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
         ) {
           return;
         }
+        const previousStatus = this.getPreviousStatus();
         this.setState(previous => ({
           devworkspace: updated,
           pendingAction: undefined,
           pendingDevworkspace: undefined,
           isActionPending: false,
           error: undefined,
-          activeTabKey: this.activeTabKeyFor(updated, previous.activeTabKey),
+          activeTabKey: this.activeTabKeyFor(updated, previous.activeTabKey, previousStatus),
         }));
       })
       .catch(e => {

@@ -228,11 +228,13 @@ describe('AgentSpaceDetails', () => {
     expect(navigateMock).not.toHaveBeenCalled();
   });
 
-  it('should select the Agent tab when the sandbox transitions into starting', async () => {
+  it('should select the Agent tab when a stopped sandbox starts', async () => {
+    jest.mocked(getAgentSandbox).mockResolvedValue(buildStoppedDevWorkspace());
+
     renderComponent(true);
 
     await waitFor(() =>
-      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running'),
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Stopped'),
     );
     expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
 
@@ -246,6 +248,26 @@ describe('AgentSpaceDetails', () => {
     );
     expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'false');
     expect(navigateMock).not.toHaveBeenCalled();
+  });
+
+  it('should keep the current tab when a running sandbox reports a transient Starting status', async () => {
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running'),
+    );
+    expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
+
+    const watchCallback = jest.mocked(subscribeAgentSandboxWatch).mock.calls[0][2];
+    act(() => {
+      watchCallback(buildStartingDevWorkspace());
+    });
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Starting'),
+    );
+    expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'Agent' })).toHaveAttribute('aria-selected', 'false');
   });
 
   it('should return to Overview and open no terminal when Starting becomes Running without interaction', async () => {
