@@ -1055,7 +1055,8 @@ describe('AgentSpaceDetails', () => {
     await waitFor(() =>
       expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running'),
     );
-    expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled();
+    // a running agent offers Stop + Delete only: Start is absent, not disabled
+    expect(screen.queryByTestId('agent-details-start-button')).toBeNull();
     expect(screen.getByRole('button', { name: 'Stop' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Delete' })).toBeEnabled();
   });
@@ -1067,7 +1068,7 @@ describe('AgentSpaceDetails', () => {
     ['Running', buildDevWorkspace, false, true],
   ])(
     'should gate the header actions on the %s status',
-    async (_label, buildFixture, startEnabled, stopEnabled) => {
+    async (_label, buildFixture, startVisible, stopEnabled) => {
       jest.mocked(getAgentSandbox).mockResolvedValue(buildFixture());
 
       renderComponent(true);
@@ -1076,10 +1077,10 @@ describe('AgentSpaceDetails', () => {
         expect(screen.getByTestId('agent-details-status-badge')).toBeInTheDocument(),
       );
 
-      if (startEnabled) {
+      if (startVisible) {
         expect(screen.getByTestId('agent-details-start-button')).toBeEnabled();
       } else {
-        expect(screen.getByTestId('agent-details-start-button')).toBeDisabled();
+        expect(screen.queryByTestId('agent-details-start-button')).toBeNull();
       }
       if (stopEnabled) {
         expect(screen.getByTestId('agent-details-stop-button')).toBeEnabled();
@@ -1091,15 +1092,17 @@ describe('AgentSpaceDetails', () => {
   );
 
   it('should not open a confirmation dialog from a disabled header action', async () => {
+    jest.mocked(getAgentSandbox).mockResolvedValue(buildStoppedDevWorkspace());
+
     renderComponent(true);
 
     await waitFor(() =>
-      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running'),
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Stopped'),
     );
 
-    const startButton = screen.getByRole('button', { name: 'Start' });
-    expect(startButton).toBeDisabled();
-    fireEvent.click(startButton);
+    const stopButton = screen.getByRole('button', { name: 'Stop' });
+    expect(stopButton).toBeDisabled();
+    fireEvent.click(stopButton);
 
     expect(screen.queryByRole('dialog')).toBeNull();
   });
