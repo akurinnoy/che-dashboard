@@ -17,6 +17,10 @@ export default function isActive(itemPath: string, activePath: string | undefine
     return true;
   } else if (activePath && itemPath === ROUTE.WORKSPACES) {
     return /\/workspace\//.test(activePath);
+  } else if (activePath && itemPath === ROUTE.AGENT_SPACE_LIST) {
+    // The Agents item stays current on the details routes (including the
+    // starting view and routed tabs), but the create route has its own item.
+    return activePath.startsWith('/agents/') && activePath !== ROUTE.AGENT_SPACE_CREATE;
   }
   return false;
 }

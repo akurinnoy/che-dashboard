@@ -42,6 +42,7 @@ describe('Navigation perspectives', () => {
 
   beforeEach(() => {
     jest.mocked(listAgentSandboxes).mockReset();
+    jest.mocked(listAgentSandboxes).mockResolvedValue([]);
   });
 
   function buildAgent(name: string, uid: string): devfileApi.DevWorkspace {
@@ -117,5 +118,26 @@ describe('Navigation perspectives', () => {
 
     expect(screen.queryByText('RECENT AGENTS')).not.toBeInTheDocument();
     expect(listAgentSandboxes).not.toHaveBeenCalled();
+  });
+
+  it('marks the Agents nav item as current on an agent details route', async () => {
+    renderNavigation('/agents/user-che/agent-a', buildStore());
+
+    await waitFor(() =>
+      expect(screen.getByRole('link', { name: 'Agents' })).toHaveAttribute('aria-current', 'page'),
+    );
+    expect(screen.getByRole('link', { name: 'Create Agent' })).not.toHaveAttribute('aria-current');
+  });
+
+  it('marks Create Agent as current on the create route', async () => {
+    renderNavigation('/agents/create', buildStore());
+
+    await waitFor(() =>
+      expect(screen.getByRole('link', { name: 'Create Agent' })).toHaveAttribute(
+        'aria-current',
+        'page',
+      ),
+    );
+    expect(screen.getByRole('link', { name: 'Agents' })).not.toHaveAttribute('aria-current');
   });
 });

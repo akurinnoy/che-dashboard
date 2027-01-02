@@ -38,4 +38,29 @@ describe('Active navigation item', () => {
     const activePath = ROUTE.GET_STARTED;
     expect(isActive(itemPath, activePath)).toEqual(false);
   });
+
+  it('should match the "agents list" to an agent details path', () => {
+    const itemPath = ROUTE.AGENT_SPACE_LIST;
+    const activePath = '/agents/user-che/agent-a';
+    expect(isActive(itemPath, activePath)).toEqual(true);
+  });
+
+  it('should match the "agents list" to an agent details tab path', () => {
+    const itemPath = ROUTE.AGENT_SPACE_LIST;
+    const activePath = '/agents/user-che/agent-a/events';
+    expect(isActive(itemPath, activePath)).toEqual(true);
+  });
+
+  it('should not match the "agents list" to the create agent path', () => {
+    const itemPath = ROUTE.AGENT_SPACE_LIST;
+    const activePath = ROUTE.AGENT_SPACE_CREATE;
+    expect(isActive(itemPath, activePath)).toEqual(false);
+  });
+
+  it('should match the "create agent" item only on the create path', () => {
+    const itemPath = ROUTE.AGENT_SPACE_CREATE;
+    expect(isActive(itemPath, ROUTE.AGENT_SPACE_CREATE)).toEqual(true);
+    expect(isActive(itemPath, ROUTE.AGENT_SPACE_LIST)).toEqual(false);
+    expect(isActive(itemPath, '/agents/user-che/agent-a')).toEqual(false);
+  });
 });
