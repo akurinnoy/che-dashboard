@@ -316,6 +316,18 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
     return devworkspace ? getAgentStatus(devworkspace, undefined).status : undefined;
   }
 
+  /**
+   * The tab to show after a DevWorkspace update, by precedence: a routed tab
+   * or an explicit user choice keeps the current tab; otherwise a Starting
+   * sandbox selects Agent only when the previous status was Stopped, Failed,
+   * or unknown — a Running -> Starting transient keeps the current tab.
+   * Stopped and Failed intentionally land on Overview: only Starting
+   * auto-selects the Agent tab.
+   *
+   * The Starting auto-select is presentation-layer only: the URL is not
+   * rewritten, so the URL remains the source of truth. The Overview frame
+   * rendered before the Starting status arrives is intentional.
+   */
   private activeTabKeyFor(
     devworkspace: devfileApi.DevWorkspace,
     current: AgentDetailsTab,
