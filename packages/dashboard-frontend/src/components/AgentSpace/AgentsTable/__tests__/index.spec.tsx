@@ -55,15 +55,25 @@ describe('AgentsTable', () => {
     jest.useRealTimers();
   });
 
-  test('renders the column headers in order without an Open column', () => {
+  test('renders the column headers in the binding order without an Open column', () => {
     renderComponent();
 
     const headers = screen.getAllByRole('columnheader').map(header => header.textContent);
-    expect(headers).toEqual(['Agent', 'Status', 'Repository', 'Harness', 'Age', 'Actions']);
+    expect(headers).toEqual(['Status', 'Name', 'Repository', 'Harness', 'Age', 'Actions']);
     expect(screen.getAllByRole('columnheader').map(header => header.getAttribute('scope'))).toEqual(
       ['col', 'col', 'col', 'col', 'col', 'col'],
     );
     expect(screen.queryByRole('button', { name: /^Open$/ })).toBeNull();
+  });
+
+  test('labels the row cells in the same order as the column headers', () => {
+    renderComponent();
+
+    const firstDataRow = screen.getAllByRole('row')[1];
+    const dataLabels = within(firstDataRow)
+      .getAllByRole('cell')
+      .map(cell => cell.getAttribute('data-label'));
+    expect(dataLabels).toEqual(['Status', 'Name', 'Repository', 'Harness', 'Age', null]);
   });
 
   test('renders the agent name as the open affordance of every row', () => {
@@ -91,26 +101,46 @@ describe('AgentsTable', () => {
     expect(screen.getByText('Running').closest('.pf-m-success')).toBeInTheDocument();
     expect(screen.getByText('Starting').closest('.pf-m-info')).toBeInTheDocument();
     expect(screen.getByText('Failed').closest('.pf-m-danger')).toBeInTheDocument();
-    // the grey label is the PatternFly default: it carries no modifier class
     const stoppedBadge = within(screen.getByRole('row', { name: /agent-empty/ }))
       .getByText('Stopped')
       .closest('.pf-v6-c-label');
-    expect(stoppedBadge).toBeInTheDocument();
-    expect(stoppedBadge?.className).not.toMatch(/pf-m-(success|info|danger)/);
+    expect(stoppedBadge).toHaveClass('pf-m-purple');
     const failedRow = screen.getByRole('row', { name: /agent-failed/ });
     expect(within(failedRow).getByTestId('agent-status-reason')).toHaveTextContent(
       'The sandbox image could not be pulled',
     );
   });
 
+  test.each([
+    ['Running', /agent-git/, 'pf-m-success'],
+    ['Starting', /agent-starting/, 'pf-m-info'],
+    ['Stopped', /agent-empty/, 'pf-m-purple'],
+    ['Failed', /agent-failed/, 'pf-m-danger'],
+  ])(
+    'renders the %s status badge with its color class, icon, and text',
+    (label, rowName, colorClass) => {
+      renderComponent();
+
+      const row = screen.getByRole('row', { name: rowName });
+      const badge = within(row).getByText(label).closest('.pf-v6-c-label');
+      expect(badge).toHaveClass(colorClass);
+      expect(badge?.querySelector('.pf-v6-c-label__icon svg')).toBeTruthy();
+      expect(badge?.querySelector('.pf-v6-c-label__icon svg')).toHaveAttribute(
+        'aria-hidden',
+        'true',
+      );
+      expect(badge).toHaveTextContent(label);
+    },
+  );
+
   test('renders the reason of a sandbox stopped after a failure', () => {
     renderComponent();
 
     const row = screen.getByRole('row', { name: /agent-stopped-after-failure/ });
-    // the badge stays the grey Stopped one: the stop must not look like a failure
+    // the badge stays the purple Stopped one: the stop must not look like a failure
     const badge = within(row).getByText('Stopped').closest('.pf-v6-c-label');
-    expect(badge).toBeInTheDocument();
-    expect(badge?.className).not.toMatch(/pf-m-(success|info|danger)/);
+    expect(badge).toHaveClass('pf-m-purple');
+    expect(badge?.querySelector('.pf-v6-c-label__icon svg')).toBeTruthy();
     expect(within(row).getByTestId('agent-status-reason')).toHaveTextContent(
       'The build failed unexpectedly',
     );

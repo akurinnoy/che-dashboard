@@ -60,7 +60,6 @@ export const PerspectiveSwitcherComponent: React.FC<Props> = ({ agentSandboxEnab
         <MenuToggle
           id="perspective-switcher-toggle"
           ref={toggleRef}
-          aria-label="Perspective"
           isExpanded={isOpen}
           onClick={() => setIsOpen(!isOpen)}
           data-testid="perspective-switcher-toggle"

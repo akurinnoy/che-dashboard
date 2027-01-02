@@ -161,7 +161,7 @@ describe('CreateAgentPage', () => {
 
     renderComponent();
 
-    fireEvent.change(screen.getByLabelText('agent-git-repo-url'), {
+    fireEvent.change(screen.getByRole('textbox', { name: 'Git repo URL' }), {
       target: { value: gitRepoUrl },
     });
     fireEvent.click(screen.getByTestId('agent-create-and-open-button'));
@@ -177,7 +177,7 @@ describe('CreateAgentPage', () => {
   it('should validate the repository and create the agent from a git location', async () => {
     renderComponent();
 
-    fireEvent.change(screen.getByLabelText('agent-git-repo-url'), {
+    fireEvent.change(screen.getByRole('textbox', { name: 'Git repo URL' }), {
       target: { value: gitRepoUrl },
     });
     fireEvent.click(screen.getByTestId('agent-create-and-open-button'));
@@ -202,7 +202,7 @@ describe('CreateAgentPage', () => {
 
     renderComponent();
 
-    fireEvent.change(screen.getByLabelText('agent-git-repo-url'), {
+    fireEvent.change(screen.getByRole('textbox', { name: 'Git repo URL' }), {
       target: { value: gitRepoUrl },
     });
     fireEvent.click(screen.getByTestId('agent-create-and-open-button'));
@@ -223,14 +223,14 @@ describe('CreateAgentPage', () => {
 
     renderComponent();
 
-    fireEvent.change(screen.getByLabelText('agent-git-repo-url'), {
+    fireEvent.change(screen.getByRole('textbox', { name: 'Git repo URL' }), {
       target: { value: gitRepoUrl },
     });
     fireEvent.click(screen.getByTestId('agent-create-and-open-button'));
 
     await waitFor(() => expect(screen.getByTestId('agent-git-repo-error')).toBeTruthy());
 
-    fireEvent.change(screen.getByLabelText('agent-git-repo-url'), {
+    fireEvent.change(screen.getByRole('textbox', { name: 'Git repo URL' }), {
       target: { value: 'https://github.com/org/another-repo' },
     });
 
@@ -242,7 +242,7 @@ describe('CreateAgentPage', () => {
 
     renderComponent();
 
-    fireEvent.change(screen.getByLabelText('agent-git-repo-url'), {
+    fireEvent.change(screen.getByRole('textbox', { name: 'Git repo URL' }), {
       target: { value: gitRepoUrl },
     });
     const createButton = screen.getByTestId('agent-create-and-open-button');
@@ -258,7 +258,7 @@ describe('CreateAgentPage', () => {
 
     renderComponent();
 
-    fireEvent.change(screen.getByLabelText('agent-git-repo-url'), {
+    fireEvent.change(screen.getByRole('textbox', { name: 'Git repo URL' }), {
       target: { value: gitRepoUrl },
     });
     await act(async () => {
@@ -308,7 +308,7 @@ describe('CreateAgentPage', () => {
 
     renderComponent();
 
-    fireEvent.change(screen.getByLabelText('agent-git-repo-url'), {
+    fireEvent.change(screen.getByRole('textbox', { name: 'Git repo URL' }), {
       target: { value: gitRepoUrl },
     });
     fireEvent.click(screen.getByTestId('agent-create-and-open-button'));

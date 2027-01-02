@@ -57,6 +57,16 @@ describe('HarnessSelector', () => {
     );
   });
 
+  test('the toggle exposes its label and the required hint to assistive technology', () => {
+    renderComponent(getProps());
+
+    const toggle = screen.getByTestId('agent-harness-toggle');
+    expect(toggle).toHaveAccessibleName('Harness required');
+    // the button role does not support aria-required; the visually-hidden
+    // hint in the FormGroup label carries the required semantics instead
+    expect(toggle).not.toHaveAttribute('aria-required');
+  });
+
   test('the toggle shows the selected harness', () => {
     renderComponent(getProps());
 

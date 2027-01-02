@@ -11,7 +11,7 @@
  */
 
 import { Button, Label, LabelProps, MenuToggle } from '@patternfly/react-core';
-import { EllipsisVIcon } from '@patternfly/react-icons';
+import { EllipsisVIcon, MoonIcon } from '@patternfly/react-icons';
 import { ActionsColumn, IAction, Table, Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table';
 import React from 'react';
 
@@ -43,9 +43,13 @@ export type Props = {
   actions: AgentsTableRowActions;
 };
 
-const COLUMNS = ['Agent', 'Status', 'Repository', 'Harness', 'Age'];
+const COLUMNS = ['Status', 'Name', 'Repository', 'Harness', 'Age'];
 
-export function getStatusLabelProps(status: AgentStatus): Pick<LabelProps, 'status' | 'color'> {
+export function getStatusLabelProps(
+  status: AgentStatus,
+): Pick<LabelProps, 'status' | 'color' | 'icon'> {
+  // PF's status prop drives color + icon for the semantic states; Stopped has
+  // no status equivalent, so it sets color and icon explicitly.
   switch (status) {
     case 'Running':
       return { status: 'success' };
@@ -54,7 +58,7 @@ export function getStatusLabelProps(status: AgentStatus): Pick<LabelProps, 'stat
     case 'Failed':
       return { status: 'danger' };
     case 'Stopped':
-      return { color: 'grey' };
+      return { color: 'purple', icon: <MoonIcon /> };
   }
 }
 
@@ -154,16 +158,16 @@ const AgentsTable: React.FunctionComponent<Props> = ({ devworkspaces, actions })
           const status = getAgentStatus(devworkspace, undefined);
           return (
             <Tr key={devworkspace.metadata.uid}>
-              <Td dataLabel="Agent">
-                <Button variant="link" isInline onClick={() => actions.onOpen(devworkspace)}>
-                  {devworkspace.metadata.name}
-                </Button>
-              </Td>
               <Td dataLabel="Status">
                 <Label {...getStatusLabelProps(status.status)}>{status.label}</Label>
                 {status.reason ? (
                   <div data-testid="agent-status-reason">{status.reason}</div>
                 ) : null}
+              </Td>
+              <Td dataLabel="Name">
+                <Button variant="link" isInline onClick={() => actions.onOpen(devworkspace)}>
+                  {devworkspace.metadata.name}
+                </Button>
               </Td>
               <Td dataLabel="Repository">{getRepositoryUrl(devworkspace)}</Td>
               <Td dataLabel="Harness">{getHarnessDisplayName(devworkspace)}</Td>

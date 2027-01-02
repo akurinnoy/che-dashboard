@@ -33,7 +33,7 @@ import {
 import { TrashIcon } from '@patternfly/react-icons';
 import React from 'react';
 import { connect, ConnectedProps } from 'react-redux';
-import { NavigateFunction } from 'react-router-dom';
+import { Link, NavigateFunction } from 'react-router-dom';
 
 import AgentActionModals from '@/components/AgentSpace/AgentActionModals';
 import AgentEvents from '@/components/AgentSpace/AgentEvents';
@@ -84,9 +84,9 @@ type AgentDetailsTab = 'overview' | 'events' | 'agent' | 'terminal';
  */
 export const DEFAULT_POLICY = 'Default (not configurable)';
 
-// The order matches the approved design (Agent first), but the default
-// tab stays 'overview' regardless of the order: a plain visit must never
-// auto-open an exec session on the Agent or Terminal tab.
+// The order matches the approved design (Agent first). Tab precedence is:
+// routed tabId > explicit user click > Starting auto-select > Overview
+// default, so a plain visit never auto-opens an exec session.
 const AGENT_DETAILS_TABS: AgentDetailsTab[] = ['agent', 'overview', 'events', 'terminal'];
 
 const AGENT_DETAILS_TAB_TITLES: Record<AgentDetailsTab, string> = {
@@ -167,6 +167,11 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
   /** Whether the watch already delivered a live update; once true, the initial fetch result is stale and ignored. */
   private watchDeliveredUpdate = false;
   /**
+   * Whether the user explicitly chose a tab during this visit. The Starting
+   * default may select the Agent tab only until the user makes that choice.
+   */
+  private hasExplicitTabSelection = false;
+  /**
    * Request tokens of the in-flight lifecycle requests. Each confirmation
    * captures the current value and a cancel invalidates it; a resolution is
    * only allowed to touch the page while the captured token is still the
@@ -175,31 +180,80 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
    */
   private deleteRequestToken = 0;
   private actionRequestToken = 0;
+  /** Identifies the latest agent fetch so a stale response cannot write a newer agent's page. */
+  private fetchRequestToken = 0;
 
   public componentDidMount(): void {
+    this.subscribeWatch();
+    this.fetchAgentSandbox();
+  }
+
+  private subscribeWatch(): void {
     const { namespace, agentName } = this.props;
     this.watchHandle = subscribeAgentSandboxWatch(
       namespace,
       agentName,
       devworkspace => {
+        if (this.props.namespace !== namespace || this.props.agentName !== agentName) {
+          return;
+        }
         this.watchDeliveredUpdate = true;
-        this.setState({ devworkspace, error: undefined });
+        const hasExplicitTabSelection = this.hasExplicitTabSelection;
+        const routedTab = this.getRoutedTab();
+        this.setState(previous => ({
+          devworkspace,
+          error: undefined,
+          activeTabKey: this.activeTabKeyFor(
+            devworkspace,
+            previous.activeTabKey,
+            this.derivePreviousStatus(previous.devworkspace),
+            hasExplicitTabSelection,
+            routedTab,
+          ),
+        }));
       },
       () => {
+        if (this.props.namespace !== namespace || this.props.agentName !== agentName) {
+          return;
+        }
         this.watchDeliveredUpdate = true;
         this.setState({ deleted: true });
       },
     );
+  }
 
+  private fetchAgentSandbox(): void {
+    const { namespace, agentName } = this.props;
+    const requestToken = ++this.fetchRequestToken;
     getAgentSandbox(namespace, agentName)
       .then(devworkspace => {
-        if (this.isUnmounted || this.watchDeliveredUpdate) {
+        if (
+          this.isUnmounted ||
+          this.watchDeliveredUpdate ||
+          this.fetchRequestToken !== requestToken
+        ) {
           return;
         }
-        this.setState({ devworkspace });
+        const hasExplicitTabSelection = this.hasExplicitTabSelection;
+        const routedTab = this.getRoutedTab();
+        this.setState(previous => ({
+          devworkspace,
+          error: undefined,
+          activeTabKey: this.activeTabKeyFor(
+            devworkspace,
+            previous.activeTabKey,
+            this.derivePreviousStatus(previous.devworkspace),
+            hasExplicitTabSelection,
+            routedTab,
+          ),
+        }));
       })
       .catch(e => {
-        if (this.isUnmounted || this.watchDeliveredUpdate) {
+        if (
+          this.isUnmounted ||
+          this.watchDeliveredUpdate ||
+          this.fetchRequestToken !== requestToken
+        ) {
           return;
         }
         this.setState({ error: helpers.errors.getMessage(e) });
@@ -207,8 +261,38 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
   }
 
   public componentDidUpdate(prevProps: Props): void {
+    const agentChanged =
+      prevProps.namespace !== this.props.namespace || prevProps.agentName !== this.props.agentName;
+    if (agentChanged) {
+      this.hasExplicitTabSelection = false;
+      this.watchDeliveredUpdate = false;
+      this.actionRequestToken++;
+      this.deleteRequestToken++;
+      this.watchHandle?.unsubscribe();
+      this.subscribeWatch();
+      this.fetchAgentSandbox();
+      this.setState({
+        devworkspace: undefined,
+        error: undefined,
+        deleted: false,
+        activeTabKey: this.getActiveTabKey(),
+        pendingAction: undefined,
+        pendingDevworkspace: undefined,
+        isActionPending: false,
+        pendingDeleteDevworkspace: undefined,
+        isDeletePending: false,
+        deleteError: undefined,
+      });
+      return;
+    }
     if (prevProps.tabId !== this.props.tabId) {
-      this.setState({ activeTabKey: this.getActiveTabKey() });
+      this.hasExplicitTabSelection = this.getRoutedTab() !== undefined;
+      const current = this.getActiveTabKey();
+      this.setState({
+        activeTabKey: this.state.devworkspace
+          ? this.activeTabKeyForRouteChange(this.state.devworkspace, current)
+          : current,
+      });
     }
   }
 
@@ -217,8 +301,66 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
     this.watchHandle?.unsubscribe();
   }
 
+  private getRoutedTab(): AgentDetailsTab | undefined {
+    return AGENT_DETAILS_TABS.find(tab => tab === this.props.tabId);
+  }
+
   private getActiveTabKey(): AgentDetailsTab {
-    return AGENT_DETAILS_TABS.find(tab => tab === this.props.tabId) ?? 'overview';
+    return this.getRoutedTab() ?? 'overview';
+  }
+
+  /** The derived status of a DevWorkspace, or undefined when none is loaded. */
+  private derivePreviousStatus(
+    devworkspace: devfileApi.DevWorkspace | undefined,
+  ): AgentStatus | undefined {
+    return devworkspace ? getAgentStatus(devworkspace, undefined).status : undefined;
+  }
+
+  /**
+   * The tab to show after a DevWorkspace update, by precedence: a routed tab
+   * or an explicit user choice keeps the current tab; otherwise a Starting
+   * sandbox selects Agent only when the previous status was Stopped, Failed,
+   * or unknown — a Running -> Starting transient keeps the current tab.
+   * Stopped and Failed intentionally land on Overview: only Starting
+   * auto-selects the Agent tab.
+   *
+   * The Starting auto-select is presentation-layer only: the URL is not
+   * rewritten, so the URL remains the source of truth. The Overview frame
+   * rendered before the Starting status arrives is intentional.
+   */
+  private activeTabKeyFor(
+    devworkspace: devfileApi.DevWorkspace,
+    current: AgentDetailsTab,
+    previousStatus: AgentStatus | undefined,
+    hasExplicitTabSelection: boolean,
+    routedTab: AgentDetailsTab | undefined,
+  ): AgentDetailsTab {
+    if (hasExplicitTabSelection || routedTab !== undefined) {
+      return current;
+    }
+    const nextStatus = getAgentStatus(devworkspace, undefined).status;
+    if (nextStatus !== 'Starting') {
+      return 'overview';
+    }
+    return previousStatus === 'Stopped' ||
+      previousStatus === 'Failed' ||
+      previousStatus === undefined
+      ? 'agent'
+      : current;
+  }
+
+  /**
+   * Tab default for a route change rather than a status update. A bare route
+   * keeps the default precedence: a Starting sandbox shows the Agent tab.
+   */
+  private activeTabKeyForRouteChange(
+    devworkspace: devfileApi.DevWorkspace,
+    current: AgentDetailsTab,
+  ): AgentDetailsTab {
+    if (this.hasExplicitTabSelection || this.getRoutedTab() !== undefined) {
+      return current;
+    }
+    return getAgentStatus(devworkspace, undefined).status === 'Starting' ? 'agent' : 'overview';
   }
 
   private handleTabClick(eventKey: string | number): void {
@@ -226,6 +368,10 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
     if (!tab) {
       return;
     }
+    if (tab === this.state.activeTabKey) {
+      return;
+    }
+    this.hasExplicitTabSelection = true;
     this.props.navigate(
       buildAgentSpaceDetailsTabLocation(this.props.namespace, this.props.agentName, tab),
     );
@@ -270,6 +416,7 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
     }
 
     const requestToken = ++this.actionRequestToken;
+    const requestTarget = { namespace, agentName };
     this.setState({ isActionPending: true });
     const request =
       pendingAction === 'start'
@@ -277,19 +424,38 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
         : stopAgentSandbox(namespace, agentName);
     request
       .then(updated => {
-        if (this.isUnmounted || this.actionRequestToken !== requestToken) {
+        if (
+          this.isUnmounted ||
+          this.actionRequestToken !== requestToken ||
+          this.props.namespace !== requestTarget.namespace ||
+          this.props.agentName !== requestTarget.agentName
+        ) {
           return;
         }
-        this.setState({
+        const hasExplicitTabSelection = this.hasExplicitTabSelection;
+        const routedTab = this.getRoutedTab();
+        this.setState(previous => ({
           devworkspace: updated,
           pendingAction: undefined,
           pendingDevworkspace: undefined,
           isActionPending: false,
           error: undefined,
-        });
+          activeTabKey: this.activeTabKeyFor(
+            updated,
+            previous.activeTabKey,
+            this.derivePreviousStatus(previous.devworkspace),
+            hasExplicitTabSelection,
+            routedTab,
+          ),
+        }));
       })
       .catch(e => {
-        if (this.isUnmounted || this.actionRequestToken !== requestToken) {
+        if (
+          this.isUnmounted ||
+          this.actionRequestToken !== requestToken ||
+          this.props.namespace !== requestTarget.namespace ||
+          this.props.agentName !== requestTarget.agentName
+        ) {
           return;
         }
         this.setState({
@@ -325,10 +491,16 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
       return;
     }
     const requestToken = ++this.deleteRequestToken;
+    const requestTarget = { namespace, agentName };
     this.setState({ isDeletePending: true, deleteError: undefined });
     deleteAgentSandbox(namespace, agentName, skipCleanup)
       .then(() => {
-        if (this.isUnmounted || this.deleteRequestToken !== requestToken) {
+        if (
+          this.isUnmounted ||
+          this.deleteRequestToken !== requestToken ||
+          this.props.namespace !== requestTarget.namespace ||
+          this.props.agentName !== requestTarget.agentName
+        ) {
           return;
         }
         this.setState({
@@ -339,7 +511,12 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
         this.props.navigate(buildAgentSpaceListLocation());
       })
       .catch(e => {
-        if (this.isUnmounted || this.deleteRequestToken !== requestToken) {
+        if (
+          this.isUnmounted ||
+          this.deleteRequestToken !== requestToken ||
+          this.props.namespace !== requestTarget.namespace ||
+          this.props.agentName !== requestTarget.agentName
+        ) {
           return;
         }
         this.setState({ isDeletePending: false, deleteError: helpers.errors.getMessage(e) });
@@ -383,16 +560,24 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
         <Head pageName="Agent Details" />
         <PageSection>
           <Breadcrumb data-testid="agent-details-breadcrumb">
-            <BreadcrumbItem>
-              <Button
-                variant="link"
-                isInline
-                onClick={() => this.props.navigate(buildAgentSpaceListLocation())}
-              >
-                Agents
-              </Button>
-            </BreadcrumbItem>
-            <BreadcrumbItem isActive>{agentName}</BreadcrumbItem>
+            <BreadcrumbItem
+              render={({ className }) => (
+                <Link className={className} to={buildAgentSpaceListLocation()}>
+                  Agents
+                </Link>
+              )}
+            />
+            <BreadcrumbItem
+              isActive={true}
+              render={({ className, ariaCurrent }) => (
+                <span
+                  className={[className, styles.currentCrumb].filter(Boolean).join(' ')}
+                  aria-current={ariaCurrent}
+                >
+                  {agentName}
+                </span>
+              )}
+            />
           </Breadcrumb>
           <div className={styles.headerTitle}>
             <Title headingLevel="h1">{agentName}</Title>
@@ -529,6 +714,20 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
     if (this.state.activeTabKey !== tab) {
       return null;
     }
+    if (this.state.devworkspace === undefined) {
+      if (this.state.error !== undefined) {
+        return (
+          <Alert
+            data-testid="agent-terminal-error"
+            variant={AlertVariant.danger}
+            title="The agent could not be loaded."
+          >
+            {this.state.error}
+          </Alert>
+        );
+      }
+      return <Spinner data-testid="agent-terminal-loading" aria-label="Loading agent" />;
+    }
     return (
       <SandboxTerminal
         namespace={this.props.namespace}
@@ -546,7 +745,7 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
   private renderStartingPanel(): React.ReactElement {
     const sandboxName = this.state.devworkspace?.metadata.name ?? this.props.agentName;
     return (
-      <div data-testid="agent-starting-panel" role="status">
+      <div className={styles.startingPanel} data-testid="agent-starting-panel" role="status">
         {/* decorative next to the visible heading below */}
         <Spinner size="lg" aria-hidden="true" />
         <Title headingLevel="h2" data-testid="agent-starting-headline">

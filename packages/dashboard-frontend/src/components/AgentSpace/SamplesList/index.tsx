@@ -44,6 +44,10 @@ export class AgentSamplesList extends React.PureComponent<Props> {
     return `agent-sample-card-${sample.id}-title`;
   }
 
+  private getCardDescriptionId(sample: AgentSample): string {
+    return `agent-sample-card-${sample.id}-description`;
+  }
+
   private handleSampleClick(sample: AgentSample): void {
     if (this.props.isCreating) {
       return;
@@ -71,7 +75,8 @@ export class AgentSamplesList extends React.PureComponent<Props> {
         onKeyDown={event => this.handleKeyDown(event, sample)}
         tabIndex={0}
         role="button"
-        aria-label={`Create agent from sample ${sample.title}`}
+        aria-labelledby={this.getCardTitleId(sample)}
+        aria-describedby={this.getCardDescriptionId(sample)}
         aria-disabled={this.props.isCreating}
         data-testid="agent-sample-card"
       >
@@ -91,7 +96,7 @@ export class AgentSamplesList extends React.PureComponent<Props> {
             <CubeIcon aria-hidden="true" /> {sample.title}
           </CardTitle>
         </CardHeader>
-        <CardBody>{sample.description}</CardBody>
+        <CardBody id={this.getCardDescriptionId(sample)}>{sample.description}</CardBody>
         <CardFooter>
           {/* The card itself is the accessible control (selectable action +
               Enter/Space); this visible CTA is a mouse affordance only. The

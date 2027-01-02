@@ -108,7 +108,7 @@ class AgentImportFromGit extends React.PureComponent<Props, State> {
                   >
                     <TextInput
                       id={FIELD_ID}
-                      aria-label={FIELD_ID}
+                      aria-required="true"
                       placeholder="Enter HTTPS URL"
                       validated={validated}
                       onChange={(_event, value) => this.handleChange(value)}

@@ -22,7 +22,7 @@ import fs from 'fs';
 import path from 'path';
 import React from 'react';
 import { Provider } from 'react-redux';
-import { NavigateFunction } from 'react-router-dom';
+import { MemoryRouter, NavigateFunction } from 'react-router-dom';
 
 import AgentSpaceDetails, { DEFAULT_POLICY } from '@/pages/AgentSpace/Details';
 import { isSandboxRequestable } from '@/pages/AgentSpace/Details/guards';
@@ -165,6 +165,20 @@ describe('AgentSpaceDetails', () => {
     expect(heading.parentElement).toHaveClass('headerTitle');
   });
 
+  it('should render the Stopped header badge with the shared purple moon treatment', async () => {
+    jest.mocked(getAgentSandbox).mockResolvedValue(buildStoppedDevWorkspace());
+
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Stopped'),
+    );
+
+    const badge = screen.getByTestId('agent-details-status-badge');
+    expect(badge).toHaveClass('pf-m-purple');
+    expect(badge.querySelector('.pf-v6-c-label__icon svg')).toBeTruthy();
+  });
+
   // Source-pin: jsdom does not apply CSS modules, so this asserts the rule
   // text, not layout behavior — accepted as a pin.
   it('should let the inline header row wrap for long agent names', () => {
@@ -200,6 +214,383 @@ describe('AgentSpaceDetails', () => {
     expect(screen.getByRole('tab', { name: 'Terminal' })).toHaveAttribute('aria-selected', 'false');
   });
 
+  it('should select the Agent tab when the sandbox is starting on load', async () => {
+    jest.mocked(getAgentSandbox).mockResolvedValue(buildStartingDevWorkspace());
+
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Starting'),
+    );
+
+    expect(screen.getByRole('tab', { name: 'Agent' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'false');
+    expect(navigateMock).not.toHaveBeenCalled();
+  });
+
+  it('should select the Agent tab when a stopped sandbox starts', async () => {
+    jest.mocked(getAgentSandbox).mockResolvedValue(buildStoppedDevWorkspace());
+
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Stopped'),
+    );
+    expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
+
+    const watchCallback = jest.mocked(subscribeAgentSandboxWatch).mock.calls[0][2];
+    act(() => {
+      watchCallback(buildStartingDevWorkspace());
+    });
+
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: 'Agent' })).toHaveAttribute('aria-selected', 'true'),
+    );
+    expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'false');
+    expect(navigateMock).not.toHaveBeenCalled();
+  });
+
+  it('should keep the current tab when a running sandbox reports a transient Starting status', async () => {
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running'),
+    );
+    expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
+
+    const watchCallback = jest.mocked(subscribeAgentSandboxWatch).mock.calls[0][2];
+    act(() => {
+      watchCallback(buildStartingDevWorkspace());
+    });
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Starting'),
+    );
+    expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'Agent' })).toHaveAttribute('aria-selected', 'false');
+  });
+
+  it('should return to Overview and open no terminal when Starting becomes Running without interaction', async () => {
+    jest.mocked(getAgentSandbox).mockResolvedValue(buildStartingDevWorkspace());
+
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: 'Agent' })).toHaveAttribute('aria-selected', 'true'),
+    );
+
+    const watchCallback = jest.mocked(subscribeAgentSandboxWatch).mock.calls[0][2];
+    act(() => {
+      watchCallback(buildDevWorkspace());
+    });
+
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      ),
+    );
+    expect(screen.getByRole('tab', { name: 'Agent' })).toHaveAttribute('aria-selected', 'false');
+    expect(screen.queryByTestId('sandbox-terminal-stub')).toBeNull();
+    expect(mockTerminalLifecycle).toHaveLength(0);
+  });
+
+  it('should return to Overview and open no terminal when Starting becomes Failed without interaction', async () => {
+    jest.mocked(getAgentSandbox).mockResolvedValue(buildStartingDevWorkspace());
+
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: 'Agent' })).toHaveAttribute('aria-selected', 'true'),
+    );
+
+    const watchCallback = jest.mocked(subscribeAgentSandboxWatch).mock.calls[0][2];
+    act(() => {
+      watchCallback(buildFailedDevWorkspace());
+    });
+
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      ),
+    );
+    expect(screen.getByRole('tab', { name: 'Agent' })).toHaveAttribute('aria-selected', 'false');
+    expect(screen.queryByTestId('sandbox-terminal-stub')).toBeNull();
+    expect(mockTerminalLifecycle).toHaveLength(0);
+  });
+
+  it('should evaluate the Starting auto-select against the latest queued status', async () => {
+    jest.mocked(getAgentSandbox).mockResolvedValue(buildStoppedDevWorkspace());
+
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Stopped'),
+    );
+
+    const watchCallback = jest.mocked(subscribeAgentSandboxWatch).mock.calls[0][2];
+    act(() => {
+      // both updates are batched: the second must see Running as the
+      // previous status, not the stale Stopped this.state
+      watchCallback(buildDevWorkspace());
+      watchCallback(buildStartingDevWorkspace());
+    });
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Starting'),
+    );
+    expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'Agent' })).toHaveAttribute('aria-selected', 'false');
+  });
+
+  it('should not pin the Agent tab when the active tab is re-clicked during Starting', async () => {
+    jest.mocked(getAgentSandbox).mockResolvedValue(buildStartingDevWorkspace());
+
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: 'Agent' })).toHaveAttribute('aria-selected', 'true'),
+    );
+
+    // PF6 Tabs fires onSelect even for the active tab
+    fireEvent.click(screen.getByRole('tab', { name: 'Agent' }));
+    expect(navigateMock).not.toHaveBeenCalled();
+
+    const watchCallback = jest.mocked(subscribeAgentSandboxWatch).mock.calls[0][2];
+    act(() => {
+      watchCallback(buildDevWorkspace());
+    });
+
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      ),
+    );
+    expect(screen.queryByTestId('sandbox-terminal-stub')).toBeNull();
+  });
+
+  it('should keep a tab the user selects while the sandbox is starting', async () => {
+    jest.mocked(getAgentSandbox).mockResolvedValue(buildStartingDevWorkspace());
+
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: 'Agent' })).toHaveAttribute('aria-selected', 'true'),
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Events' }));
+    expect(screen.getByRole('tab', { name: 'Events' })).toHaveAttribute('aria-selected', 'true');
+
+    const watchCallback = jest.mocked(subscribeAgentSandboxWatch).mock.calls[0][2];
+    act(() => {
+      watchCallback(buildStartingDevWorkspace());
+    });
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Starting'),
+    );
+    expect(screen.getByRole('tab', { name: 'Events' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'Agent' })).toHaveAttribute('aria-selected', 'false');
+  });
+
+  it('should reset tab automation and re-watch when navigating to another agent', async () => {
+    const store = buildStore(true, true);
+    const view = render(buildComponent(store, navigateMock, namespace, agentName, undefined));
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running'),
+    );
+    fireEvent.click(screen.getByRole('tab', { name: 'Events' }));
+    expect(screen.getByRole('tab', { name: 'Events' })).toHaveAttribute('aria-selected', 'true');
+
+    jest.mocked(getAgentSandbox).mockResolvedValue(buildStartingDevWorkspace('agent-b'));
+    view.rerender(buildComponent(store, navigateMock, namespace, 'agent-b', undefined));
+
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: 'Agent' })).toHaveAttribute('aria-selected', 'true'),
+    );
+    expect(subscribeAgentSandboxWatch).toHaveBeenLastCalledWith(
+      namespace,
+      'agent-b',
+      expect.any(Function),
+      expect.any(Function),
+    );
+
+    const watchCalls = jest.mocked(subscribeAgentSandboxWatch).mock.calls;
+    const watchCallback = watchCalls[watchCalls.length - 1][2];
+    act(() => {
+      watchCallback(buildStartingDevWorkspace('agent-b'));
+    });
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Starting'),
+    );
+    expect(screen.getByRole('tab', { name: 'Agent' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('should discard a late response from the previously viewed agent', async () => {
+    let resolveAgentA!: (devworkspace: devfileApi.DevWorkspace) => void;
+    jest.mocked(getAgentSandbox).mockReturnValueOnce(
+      new Promise<devfileApi.DevWorkspace>(resolve => {
+        resolveAgentA = resolve;
+      }),
+    );
+    jest.mocked(getAgentSandbox).mockResolvedValueOnce(buildStartingDevWorkspace('agent-b'));
+
+    const store = buildStore(true, true);
+    const view = render(buildComponent(store, navigateMock, namespace, agentName, undefined));
+    const agentAWatchCallback = jest.mocked(subscribeAgentSandboxWatch).mock.calls[0][2];
+
+    view.rerender(buildComponent(store, navigateMock, namespace, 'agent-b', undefined));
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Starting'),
+    );
+    expect(screen.getByRole('tab', { name: 'Agent' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('agent-b');
+
+    // the previous agent's fetch resolves late: it must not clobber B
+    await act(async () => {
+      resolveAgentA(buildDevWorkspace());
+    });
+
+    expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Starting');
+    expect(screen.getByRole('tab', { name: 'Agent' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('agent-b');
+
+    // the previous agent's watch callback is stale too: it must be ignored
+    act(() => {
+      agentAWatchCallback(buildDevWorkspace());
+    });
+
+    expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Starting');
+    expect(screen.getByRole('tab', { name: 'Agent' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('agent-b');
+  });
+
+  it('should close the delete confirmation when navigating to another agent', async () => {
+    const store = buildStore(true, true);
+    const view = render(buildComponent(store, navigateMock, namespace, agentName, undefined));
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running'),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(screen.getByRole('dialog', { name: 'Delete agent?' })).toBeInTheDocument();
+
+    jest.mocked(getAgentSandbox).mockResolvedValue(buildStartingDevWorkspace('agent-b'));
+    view.rerender(buildComponent(store, navigateMock, namespace, 'agent-b', undefined));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('should discard an in-flight start resolution from the previously viewed agent', async () => {
+    let resolveStart!: (devworkspace: devfileApi.DevWorkspace) => void;
+    jest.mocked(getAgentSandbox).mockResolvedValue(buildStoppedDevWorkspace());
+    jest.mocked(startAgentSandbox).mockReturnValue(
+      new Promise<devfileApi.DevWorkspace>(resolve => {
+        resolveStart = resolve;
+      }),
+    );
+
+    const store = buildStore(true, true);
+    const view = render(buildComponent(store, navigateMock, namespace, agentName, undefined));
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Stopped'),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    fireEvent.click(
+      within(screen.getByRole('dialog', { name: 'Start agent?' })).getByRole('button', {
+        name: 'Confirm',
+      }),
+    );
+    await waitFor(() => expect(startAgentSandbox).toHaveBeenCalledWith(namespace, agentName));
+
+    jest.mocked(getAgentSandbox).mockResolvedValue(buildStartingDevWorkspace('agent-b'));
+    view.rerender(buildComponent(store, navigateMock, namespace, 'agent-b', undefined));
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Starting'),
+    );
+
+    await act(async () => {
+      resolveStart(buildDevWorkspace());
+    });
+
+    expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Starting');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('agent-b');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('should not navigate away when an in-flight delete resolves after switching agents', async () => {
+    let resolveDelete!: () => void;
+    jest.mocked(deleteAgentSandbox).mockReturnValue(
+      new Promise<void>(resolve => {
+        resolveDelete = resolve;
+      }),
+    );
+
+    const store = buildStore(true, true);
+    const view = render(buildComponent(store, navigateMock, namespace, agentName, undefined));
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running'),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    fireEvent.click(
+      within(screen.getByRole('dialog', { name: 'Delete agent?' })).getByRole('button', {
+        name: 'Delete',
+      }),
+    );
+    await waitFor(() =>
+      expect(deleteAgentSandbox).toHaveBeenCalledWith(namespace, agentName, false),
+    );
+
+    jest.mocked(getAgentSandbox).mockResolvedValue(buildStartingDevWorkspace('agent-b'));
+    view.rerender(buildComponent(store, navigateMock, namespace, 'agent-b', undefined));
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Starting'),
+    );
+
+    await act(async () => {
+      resolveDelete();
+    });
+
+    expect(navigateMock).not.toHaveBeenCalledWith(ROUTE.AGENT_SPACE_LIST);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('agent-b');
+  });
+
+  it('should keep a deep-linked tab on a Starting refresh and apply the default precedence on Back', async () => {
+    jest.mocked(getAgentSandbox).mockResolvedValue(buildStartingDevWorkspace());
+    const store = buildStore(true, true);
+    const view = render(buildComponent(store, navigateMock, namespace, agentName, 'events'));
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Starting'),
+    );
+    expect(screen.getByRole('tab', { name: 'Events' })).toHaveAttribute('aria-selected', 'true');
+
+    const watchCallback = jest.mocked(subscribeAgentSandboxWatch).mock.calls[0][2];
+    act(() => {
+      watchCallback(buildStartingDevWorkspace());
+    });
+
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: 'Events' })).toHaveAttribute('aria-selected', 'true'),
+    );
+
+    // browser Back to the bare route: no routed tab, no user click, so the
+    // Starting auto-select applies again
+    view.rerender(buildComponent(store, navigateMock, namespace, agentName, undefined));
+
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: 'Agent' })).toHaveAttribute('aria-selected', 'true'),
+    );
+    expect(screen.getByRole('tab', { name: 'Events' })).toHaveAttribute('aria-selected', 'false');
+  });
+
   it('should render the tabs in the approved order', async () => {
     renderComponent(true);
 
@@ -215,7 +606,7 @@ describe('AgentSpaceDetails', () => {
     ]);
   });
 
-  it('should render the breadcrumb with the agents link and the current agent', async () => {
+  it('should render the breadcrumb with a real agents link and the current agent', async () => {
     renderComponent(true);
 
     await waitFor(() =>
@@ -223,11 +614,22 @@ describe('AgentSpaceDetails', () => {
     );
 
     const breadcrumb = screen.getByTestId('agent-details-breadcrumb');
-    expect(within(breadcrumb).getByRole('button', { name: 'Agents' })).toBeInTheDocument();
-    expect(within(breadcrumb).getByText(agentName)).toBeInTheDocument();
+    const agentsLink = within(breadcrumb).getByRole('link', { name: 'Agents' });
+    expect(agentsLink).toHaveAttribute('href', ROUTE.AGENT_SPACE_LIST);
 
-    fireEvent.click(within(breadcrumb).getByRole('button', { name: 'Agents' }));
-    expect(navigateMock).toHaveBeenCalledWith(ROUTE.AGENT_SPACE_LIST);
+    const current = within(breadcrumb).getByText(agentName);
+    expect(current).toHaveAttribute('aria-current', 'page');
+    expect(current).toHaveClass('pf-m-current');
+    expect(current).toHaveClass('currentCrumb');
+  });
+
+  // Source-pin: jsdom does not apply CSS modules, so this asserts the rule
+  // text, not layout behavior — accepted as a pin.
+  it('should render the current breadcrumb item bold', () => {
+    const css = fs.readFileSync(path.join(__dirname, '..', 'index.module.css'), 'utf-8');
+    const currentRule = /\.currentCrumb\s*\{[^}]*\}/.exec(css)?.[0] ?? '';
+
+    expect(currentRule).toContain('font-weight: var(--pf-t--global--font--weight--body--bold)');
   });
 
   it('should style the Delete button as an outlined danger button', async () => {
@@ -365,6 +767,39 @@ describe('AgentSpaceDetails', () => {
     expect(screen.queryByText('Repository')).toBeNull();
   });
 
+  it('should center the starting panel as a column with the spinner above the copy', async () => {
+    jest.mocked(getAgentSandbox).mockResolvedValue(buildStartingDevWorkspace());
+
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Starting'),
+    );
+
+    const panel = screen.getByTestId('agent-starting-panel');
+    expect(panel).toHaveClass('startingPanel');
+    expect(panel).toHaveAttribute('role', 'status');
+
+    const [spinner, headline, progress] = Array.from(panel.children);
+    expect(spinner).toHaveClass('pf-v6-c-spinner');
+    expect(spinner).toHaveAttribute('aria-hidden', 'true');
+    expect(headline).toBe(screen.getByTestId('agent-starting-headline'));
+    expect(progress).toBe(screen.getByTestId('agent-starting-progress'));
+  });
+
+  // Source-pin: jsdom does not apply CSS modules, so this asserts the rule
+  // text, not layout behavior — accepted as a pin.
+  it('should center the starting panel content in the stylesheet', () => {
+    const css = fs.readFileSync(path.join(__dirname, '..', 'index.module.css'), 'utf-8');
+    const panelRule = /\.startingPanel\s*\{[^}]*\}/.exec(css)?.[0] ?? '';
+
+    expect(panelRule).toContain('display: flex');
+    expect(panelRule).toContain('flex-direction: column');
+    expect(panelRule).toContain('align-items: center');
+    expect(panelRule).toContain('justify-content: center');
+    expect(panelRule).toContain('min-height');
+  });
+
   it('should expose the starting panel as a status live region', async () => {
     jest.mocked(getAgentSandbox).mockResolvedValue(buildStartingDevWorkspace());
 
@@ -441,6 +876,43 @@ describe('AgentSpaceDetails', () => {
     expect(terminalStub).toHaveAttribute('data-agent-name', agentName);
   });
 
+  it('should show a loading state instead of the terminal while the routed agent tab has no status', async () => {
+    let resolveFetch!: (devworkspace: devfileApi.DevWorkspace) => void;
+    jest.mocked(getAgentSandbox).mockReturnValue(
+      new Promise<devfileApi.DevWorkspace>(resolve => {
+        resolveFetch = resolve;
+      }),
+    );
+
+    renderComponent(true, navigateMock, namespace, 'agent');
+
+    expect(screen.getByTestId('agent-terminal-loading')).toBeInTheDocument();
+    expect(screen.queryByTestId('sandbox-terminal-stub')).toBeNull();
+
+    await act(async () => {
+      resolveFetch(buildStartingDevWorkspace());
+    });
+
+    await waitFor(() => expect(screen.getByTestId('agent-starting-panel')).toBeInTheDocument());
+    expect(screen.queryByTestId('agent-terminal-loading')).toBeNull();
+    expect(screen.queryByTestId('sandbox-terminal-stub')).toBeNull();
+  });
+
+  it.each(['agent', 'terminal'])(
+    'should show a load failure instead of the terminal when the routed %s tab fetch fails',
+    async tabId => {
+      jest
+        .mocked(getAgentSandbox)
+        .mockRejectedValue(new Error('Failed to fetch the agent sandbox.'));
+
+      renderComponent(true, navigateMock, namespace, tabId);
+
+      await waitFor(() => expect(screen.getByTestId('agent-terminal-error')).toBeInTheDocument());
+      expect(screen.queryByTestId('agent-terminal-loading')).toBeNull();
+      expect(screen.queryByTestId('sandbox-terminal-stub')).toBeNull();
+    },
+  );
+
   it('should mount a terminal only while its tab is active', async () => {
     renderComponent(true);
 
@@ -488,6 +960,38 @@ describe('AgentSpaceDetails', () => {
         'true',
       ),
     );
+  });
+
+  it('should treat an unknown route tab id as the bare route for tab automation', async () => {
+    jest.mocked(getAgentSandbox).mockResolvedValue(buildStartingDevWorkspace());
+
+    renderComponent(true, navigateMock, namespace, 'bogus');
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Starting'),
+    );
+    expect(screen.getByRole('tab', { name: 'Agent' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('should keep a routed tab when Starting becomes Running', async () => {
+    jest.mocked(getAgentSandbox).mockResolvedValue(buildStartingDevWorkspace());
+
+    renderComponent(true, navigateMock, namespace, 'events');
+
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: 'Events' })).toHaveAttribute('aria-selected', 'true'),
+    );
+
+    const watchCallback = jest.mocked(subscribeAgentSandboxWatch).mock.calls[0][2];
+    act(() => {
+      watchCallback(buildDevWorkspace());
+    });
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Running'),
+    );
+    expect(screen.getByRole('tab', { name: 'Events' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByTestId('sandbox-terminal-stub')).toBeNull();
   });
 
   it('should show the live status delivered by the watch', async () => {
@@ -760,6 +1264,26 @@ describe('AgentSpaceDetails', () => {
     );
     expect(getAgentSandbox).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('should select the Agent tab when the start action returns a Starting sandbox', async () => {
+    jest.mocked(getAgentSandbox).mockResolvedValue(buildStoppedDevWorkspace());
+    jest.mocked(startAgentSandbox).mockResolvedValue(buildStartingDevWorkspace());
+
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Stopped'),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    const dialog = screen.getByRole('dialog', { name: 'Start agent?' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm' }));
+
+    await waitFor(() => expect(startAgentSandbox).toHaveBeenCalledWith(namespace, agentName));
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: 'Agent' })).toHaveAttribute('aria-selected', 'true'),
+    );
   });
 
   it('should not start when the status flips to Running while the dialog is open', async () => {
@@ -1118,11 +1642,11 @@ describe('AgentSpaceDetails', () => {
     } as devfileApi.DevWorkspace;
   }
 
-  function buildStartingDevWorkspace(): devfileApi.DevWorkspace {
+  function buildStartingDevWorkspace(name: string = agentName): devfileApi.DevWorkspace {
     return {
       apiVersion: 'workspace.devfile.io/v1alpha2',
       kind: 'DevWorkspace',
-      metadata: { name: agentName, namespace, uid: 'test-uid' },
+      metadata: { name, namespace, uid: 'test-uid' },
       spec: {
         started: true,
         template: {
@@ -1147,27 +1671,44 @@ describe('AgentSpaceDetails', () => {
     return { items: events, metadata: {} } as api.IEventList;
   }
 
+  function buildStore(agentSandboxEnabled: boolean, seedDefaultNamespace: boolean) {
+    const storeBuilder = new MockStoreBuilder().withClusterConfig({ agentSandboxEnabled });
+    if (seedDefaultNamespace) {
+      storeBuilder.withInfrastructureNamespace(defaultNamespaces);
+    }
+    return storeBuilder.build();
+  }
+
+  function buildComponent(
+    store: ReturnType<typeof buildStore>,
+    navigate: NavigateFunction,
+    componentNamespace: string,
+    componentAgentName: string,
+    tabId: string | undefined,
+  ): React.ReactElement {
+    return (
+      <Provider store={store}>
+        <MemoryRouter>
+          <AgentSpaceDetails
+            navigate={navigate}
+            namespace={componentNamespace}
+            agentName={componentAgentName}
+            tabId={tabId}
+          />
+        </MemoryRouter>
+      </Provider>
+    );
+  }
+
   function renderComponent(
     agentSandboxEnabled: boolean,
     navigate: NavigateFunction = navigateMock,
     componentNamespace: string = namespace,
     tabId: string | undefined = undefined,
     seedDefaultNamespace: boolean = true,
+    componentAgentName: string = agentName,
   ): ReturnType<typeof render> {
-    const storeBuilder = new MockStoreBuilder().withClusterConfig({ agentSandboxEnabled });
-    if (seedDefaultNamespace) {
-      storeBuilder.withInfrastructureNamespace(defaultNamespaces);
-    }
-    const store = storeBuilder.build();
-    return render(
-      <Provider store={store}>
-        <AgentSpaceDetails
-          navigate={navigate}
-          namespace={componentNamespace}
-          agentName={agentName}
-          tabId={tabId}
-        />
-      </Provider>,
-    );
+    const store = buildStore(agentSandboxEnabled, seedDefaultNamespace);
+    return render(buildComponent(store, navigate, componentNamespace, componentAgentName, tabId));
   }
 });
