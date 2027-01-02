@@ -15,7 +15,9 @@ import { History, Location, UnregisterCallback } from 'history';
 import React from 'react';
 import { connect, ConnectedProps } from 'react-redux';
 
+import { Perspective, PerspectiveContext } from '@/contexts/Perspective';
 import NavigationMainList from '@/Layout/Navigation/MainList';
+import NavigationRecentAgentsList from '@/Layout/Navigation/RecentAgentsList';
 import NavigationRecentList from '@/Layout/Navigation/RecentList';
 import { CREATE_NEW_IF_EXIST_SWITCH_ID } from '@/pages/Workspaces/GetStarted/SamplesList/Toolbar/CreateNewIfExistSwitch';
 import { TEMPORARY_STORAGE_SWITCH_ID } from '@/pages/Workspaces/GetStarted/SamplesList/Toolbar/TemporaryStorageSwitch';
@@ -23,7 +25,13 @@ import { ROUTE } from '@/Routes';
 import { buildGettingStartedLocation, buildWorkspacesLocation } from '@/services/helpers/location';
 import { Workspace } from '@/services/workspace-adapter';
 import { RootState } from '@/store';
-import { selectAllWorkspaces, selectRecentWorkspaces } from '@/store/Workspaces/selectors';
+import { selectAgentSandboxEnabled } from '@/store/ClusterConfig/selectors';
+import { selectDefaultNamespace } from '@/store/InfrastructureNamespaces/selectors';
+import {
+  selectAllWorkspaces,
+  selectRecentNumber,
+  selectRecentWorkspaces,
+} from '@/store/Workspaces/selectors';
 
 export interface NavigationItemObject {
   to: string;
@@ -151,7 +159,7 @@ export class Navigation extends React.PureComponent<Props, State> {
   }
 
   public render(): React.ReactElement {
-    const { recentWorkspaces } = this.props;
+    const { agentSandboxEnabled, defaultNamespace, recentNumber, recentWorkspaces } = this.props;
     const { activeLocation } = this.state;
 
     return (
@@ -159,8 +167,26 @@ export class Navigation extends React.PureComponent<Props, State> {
         aria-label="Navigation"
         onSelect={(event, selected) => this.handleNavSelect(event, selected)}
       >
-        <NavigationMainList activePath={activeLocation.pathname} />
-        <NavigationRecentList activePath={activeLocation.pathname} workspaces={recentWorkspaces} />
+        <PerspectiveContext.Consumer>
+          {({ perspective }: { perspective: Perspective }) => (
+            <>
+              <NavigationMainList activePath={activeLocation.pathname} />
+              {perspective === 'agentSpace' && agentSandboxEnabled ? (
+                <NavigationRecentAgentsList
+                  activePath={activeLocation.pathname}
+                  history={this.props.history}
+                  namespace={defaultNamespace}
+                  recentNumber={recentNumber}
+                />
+              ) : (
+                <NavigationRecentList
+                  activePath={activeLocation.pathname}
+                  workspaces={recentWorkspaces}
+                />
+              )}
+            </>
+          )}
+        </PerspectiveContext.Consumer>
       </Nav>
     );
   }
@@ -169,6 +195,9 @@ export class Navigation extends React.PureComponent<Props, State> {
 const mapStateToProps = (state: RootState) => ({
   recentWorkspaces: selectRecentWorkspaces(state),
   allWorkspaces: selectAllWorkspaces(state),
+  agentSandboxEnabled: selectAgentSandboxEnabled(state),
+  defaultNamespace: selectDefaultNamespace(state).name,
+  recentNumber: selectRecentNumber(state),
 });
 const connector = connect(mapStateToProps);
 
