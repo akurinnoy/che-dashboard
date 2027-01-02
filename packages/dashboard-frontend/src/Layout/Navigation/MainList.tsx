@@ -33,8 +33,8 @@ export class NavigationMainList extends React.PureComponent<Props> {
 
     if (perspective === 'agentSpace' && agentSandboxEnabled) {
       return [
-        { to: ROUTE.AGENT_SPACE_LIST, label: 'Agents' },
         { to: ROUTE.AGENT_SPACE_CREATE, label: 'Create Agent' },
+        { to: ROUTE.AGENT_SPACE_LIST, label: 'Agents' },
       ];
     }
 
