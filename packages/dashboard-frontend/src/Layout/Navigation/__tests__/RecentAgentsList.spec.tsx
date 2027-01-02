@@ -13,7 +13,9 @@
 import { AgentSandboxStatus } from '@eclipse-che/common';
 import { Nav } from '@patternfly/react-core';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import fs from 'fs';
 import { createMemoryHistory, MemoryHistory } from 'history';
+import path from 'path';
 import React from 'react';
 
 import NavigationRecentAgentsList from '@/Layout/Navigation/RecentAgentsList';
@@ -148,6 +150,49 @@ describe('Navigation Recent Agents List', () => {
     expect(items[0]).toHaveTextContent('agent-new');
     expect(items[1]).toHaveTextContent('agent-mid');
     expect(items[2]).toHaveTextContent('agent-old');
+  });
+
+  it('renders the name in a left-aligned icon+name row with the full name as title', async () => {
+    const fullName = 'agent-sandbox-abcde';
+    const agents = [
+      buildAgent({
+        name: fullName,
+        uid: 'uid-long',
+        creationTimestamp: '2026-01-01T10:00:00Z',
+        status: 'Running',
+      }),
+    ];
+    renderComponent(agents);
+
+    await waitFor(() => expect(screen.getAllByTestId('recent-agent-item')).toHaveLength(1));
+
+    const entry = screen.getByTestId('recent-agent-item');
+    expect(entry).toHaveClass('agentNavLink');
+    expect(entry).toHaveAttribute('title', fullName);
+
+    const icon = within(entry).getByTestId('recent-agent-status-icon');
+    expect(icon).toHaveClass('agentNavLinkIcon');
+
+    const name = within(entry).getByText(fullName);
+    expect(name).toHaveClass('agentNavLinkName');
+
+    // The icon and name are siblings in that order: one left-aligned unit.
+    expect(icon.nextElementSibling).toBe(name);
+  });
+
+  it('removes the fixed-width constraint from the agent entry icon and name', () => {
+    const cssPath = path.join(__dirname, '..', 'index.module.css');
+    const css = fs.readFileSync(cssPath, 'utf-8');
+    const iconRule =
+      /\.navItem\s+\.agentNavLink\s*>\s*\.agentNavLinkIcon[^{]*\{[^}]*\}/.exec(css)?.[0] ?? '';
+    const nameRule =
+      /\.navItem\s+\.agentNavLink\s*>\s*\.agentNavLinkName[^{]*\{[^}]*\}/.exec(css)?.[0] ?? '';
+
+    expect(iconRule).toMatch(/flex:\s*0\s+0\s+auto/);
+    expect(iconRule).toMatch(/width:\s*auto/);
+    expect(nameRule).toMatch(/flex:\s*1\s+1\s+auto/);
+    expect(nameRule).toMatch(/width:\s*auto/);
+    expect(nameRule).toMatch(/min-width:\s*0/);
   });
 
   it('caps the entries at the recent number', async () => {

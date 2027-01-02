@@ -68,6 +68,17 @@ describe('Navigation Recent List', () => {
     expect(itemLabels[2]).toHaveTextContent('wksp-3');
   });
 
+  it('keeps the standard nav link structure without agent layout classes', () => {
+    const store = createFakeStore();
+    renderComponent(store, workspaces);
+
+    const item = screen.getAllByTestId('recent-workspace-item')[0];
+    expect(item.closest('.pf-v6-c-nav__link-text')).not.toBeNull();
+    expect(item).not.toHaveClass('agentNavLink');
+    expect(item.querySelector('.agentNavLinkIcon')).toBeNull();
+    expect(item.querySelector('.agentNavLinkName')).toBeNull();
+  });
+
   it('should correctly handle workspaces order', () => {
     const store = createFakeStore();
     const { rerender } = renderComponent(store, workspaces);
