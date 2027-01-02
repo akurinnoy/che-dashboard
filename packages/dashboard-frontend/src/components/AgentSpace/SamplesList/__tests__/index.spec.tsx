@@ -11,6 +11,8 @@
  */
 
 import { fireEvent, render, screen } from '@testing-library/react';
+import fs from 'fs';
+import path from 'path';
 import React from 'react';
 
 import AgentSamplesList from '@/components/AgentSpace/SamplesList';
@@ -97,6 +99,18 @@ describe('AgentSamplesList', () => {
     fireEvent.click(cta);
     expect(onSampleClick).toHaveBeenCalledTimes(1);
     expect(onSampleClick).toHaveBeenCalledWith(AGENT_SAMPLES[0]);
+  });
+
+  test('renders the CTA with a real outlined border, not only the PF pseudo-element', () => {
+    renderComponent();
+
+    const cta = screen.getByTestId('agent-sample-card-cta');
+    expect(cta).toHaveClass('sampleCta');
+
+    const cssPath = path.join(__dirname, '..', 'index.module.css');
+    const css = fs.existsSync(cssPath) ? fs.readFileSync(cssPath, 'utf-8') : '';
+    const rule = /\.sampleCta[^{]*\{[^}]*\}/.exec(css)?.[0] ?? '';
+    expect(rule).toMatch(/border:\s*[^;]+;/);
   });
 
   test('exposes exactly one keyboard activation control per card', () => {

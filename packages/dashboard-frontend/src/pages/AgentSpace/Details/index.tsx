@@ -598,14 +598,18 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
             <Alert data-testid="agent-details-error" variant={AlertVariant.danger} title={error} />
           ) : null}
           <div>
-            <Button
-              data-testid="agent-details-start-button"
-              variant="secondary"
-              isDisabled={!devworkspace || !canStartAgent(status.status)}
-              onClick={() => this.requestAction('start')}
-            >
-              Start
-            </Button>{' '}
+            {canStartAgent(status.status) ? (
+              <>
+                <Button
+                  data-testid="agent-details-start-button"
+                  variant="secondary"
+                  isDisabled={!devworkspace}
+                  onClick={() => this.requestAction('start')}
+                >
+                  Start
+                </Button>{' '}
+              </>
+            ) : null}
             <Button
               data-testid="agent-details-stop-button"
               variant="secondary"

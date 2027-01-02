@@ -27,6 +27,7 @@ import {
 import { CubeIcon } from '@patternfly/react-icons';
 import React from 'react';
 
+import styles from '@/components/AgentSpace/SamplesList/index.module.css';
 import { AgentSample } from '@/services/agentSpace/catalog';
 
 export type Props = {
@@ -106,7 +107,7 @@ export class AgentSamplesList extends React.PureComponent<Props> {
             variant="secondary"
             component="span"
             aria-hidden="true"
-            className={this.props.isCreating ? 'pf-m-disabled' : undefined}
+            className={`${styles.sampleCta}${this.props.isCreating ? ' pf-m-disabled' : ''}`}
             data-testid="agent-sample-card-cta"
           >
             Create agent

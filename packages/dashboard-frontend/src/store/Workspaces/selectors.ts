@@ -90,7 +90,7 @@ const sortByUpdatedTimeFn = (workspaceA: Workspace, workspaceB: Workspace): -1 |
   }
 };
 
-const selectRecentNumber = createSelector(selectState, state => state.recentNumber);
+export const selectRecentNumber = createSelector(selectState, state => state.recentNumber);
 export const selectRecentWorkspaces = createSelector(
   selectRecentNumber,
   selectAllWorkspaces,

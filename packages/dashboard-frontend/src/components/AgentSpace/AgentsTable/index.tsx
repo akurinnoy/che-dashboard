@@ -10,8 +10,13 @@
  *   Red Hat, Inc. - initial API and implementation
  */
 
-import { Button, Label, LabelProps, MenuToggle } from '@patternfly/react-core';
-import { EllipsisVIcon, MoonIcon } from '@patternfly/react-icons';
+import { Button, Icon, Label, LabelProps, MenuToggle, Spinner } from '@patternfly/react-core';
+import {
+  BullseyeIcon,
+  EllipsisVIcon,
+  ExclamationCircleIcon,
+  MoonIcon,
+} from '@patternfly/react-icons';
 import { ActionsColumn, IAction, Table, Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table';
 import React from 'react';
 
@@ -59,6 +64,37 @@ export function getStatusLabelProps(
       return { status: 'danger' };
     case 'Stopped':
       return { color: 'purple', icon: <MoonIcon /> };
+  }
+}
+
+/**
+ * The status icon used by the sidebar's recent agent entries. Running and
+ * Failed reuse the semantic success/danger treatments of the status badge,
+ * Stopped reuses its purple moon, and Starting is the spinner arc shown while
+ * the sandbox is being created.
+ */
+export function getAgentStatusIcon(status: AgentStatus): React.ReactElement {
+  switch (status) {
+    case 'Running':
+      return (
+        <Icon status="success">
+          <BullseyeIcon />
+        </Icon>
+      );
+    case 'Starting':
+      return <Spinner size="sm" aria-hidden="true" />;
+    case 'Failed':
+      return (
+        <Icon status="danger">
+          <ExclamationCircleIcon />
+        </Icon>
+      );
+    case 'Stopped':
+      return (
+        <Icon>
+          <MoonIcon color="var(--pf-t--global--color--nonstatus--purple--default)" />
+        </Icon>
+      );
   }
 }
 

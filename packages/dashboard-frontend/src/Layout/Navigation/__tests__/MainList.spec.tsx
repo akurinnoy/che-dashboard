@@ -87,7 +87,11 @@ describe('Navigation Main List', () => {
     expect(createAgentLink).toBeInTheDocument();
     expect(createAgentLink).toHaveAttribute('href', '/agents/create');
 
-    expect(screen.getAllByRole('link').length).toEqual(2);
+    const navLinks = screen.getAllByRole('link');
+    expect(navLinks.length).toEqual(2);
+    // create-first order, consistent with the Workspaces perspective
+    expect(navLinks[0]).toHaveTextContent('Create Agent');
+    expect(navLinks[1]).toHaveTextContent('Agents');
     expect(screen.queryByRole('link', { name: 'Create Workspace' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Workspaces \(/ })).not.toBeInTheDocument();
   });

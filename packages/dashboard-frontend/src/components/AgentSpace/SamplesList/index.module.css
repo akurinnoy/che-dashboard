@@ -1,0 +1,28 @@
+/*
+ * Copyright (c) 2018-2025 Red Hat, Inc.
+ * This program and the accompanying materials are made
+ * available under the terms of the Eclipse Public License 2.0
+ * which is available at https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
+ *
+ * Contributors:
+ *   Red Hat, Inc. - initial API and implementation
+ */
+
+/* PF draws a button border on ::after, which leaves the element's computed
+   border empty. The CTA is a non-interactive span, so give it a real border
+   using the same PF tokens and hide the pseudo-element to avoid a double
+   outline. The doubled class keeps the rule ahead of .pf-v6-c-button
+   regardless of stylesheet order. */
+.sampleCta.sampleCta {
+  border: var(--pf-v6-c-button--BorderWidth) solid var(--pf-v6-c-button--BorderColor);
+}
+
+.sampleCta.sampleCta::after {
+  display: none;
+}
+
+.sampleCta.sampleCta:global(.pf-m-disabled) {
+  border-color: transparent;
+}
