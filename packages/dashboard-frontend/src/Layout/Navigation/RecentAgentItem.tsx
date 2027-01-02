@@ -81,11 +81,21 @@ export class NavigationRecentAgentItem extends React.PureComponent<Props> {
         onClick={() => this.openAgent()}
         onKeyDown={(event: React.KeyboardEvent) => this.handleKeyDown(event)}
       >
-        <span data-testid="recent-agent-item">
-          <span data-testid="recent-agent-status-icon" data-status={status.status}>
+        <span
+          data-testid="recent-agent-item"
+          className={styles.agentNavLink}
+          title={agent.metadata.name}
+        >
+          <span
+            data-testid="recent-agent-status-icon"
+            data-status={status.status}
+            className={styles.agentNavLinkIcon}
+          >
             {getAgentStatusIcon(status.status)}
           </span>
-          <span className={titleClassName}>{agent.metadata.name}</span>
+          <span className={`${titleClassName} ${styles.agentNavLinkName}`}>
+            {agent.metadata.name}
+          </span>
           <span className="pf-v6-screen-reader">{status.label}</span>
         </span>
       </NavItem>

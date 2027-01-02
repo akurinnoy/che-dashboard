@@ -113,6 +113,30 @@ describe('AgentSamplesList', () => {
     expect(rule).toMatch(/border:\s*[^;]+;/);
   });
 
+  test('renders a real card border because the PF clickable-action border is screen-reader-hidden', () => {
+    renderComponent();
+
+    const card = screen.getByTestId('agent-sample-card');
+    expect(card).toHaveClass('pf-v6-c-card');
+    expect(card).toHaveClass('pf-m-clickable');
+    expect(card).not.toHaveClass('pf-m-plain');
+    expect(card).toHaveClass('sampleCard');
+
+    // PF v6 paints a clickable card's border on the clickable action's ::before.
+    // isHidden makes that action screen-reader-only, so the border would be
+    // invisible; the app restores a real border on the card itself.
+    const clickableAction = card.querySelector('.pf-v6-c-card__clickable-action');
+    expect(clickableAction).not.toBeNull();
+    expect(clickableAction).toHaveClass('pf-v6-screen-reader');
+
+    const cssPath = path.join(__dirname, '..', 'index.module.css');
+    const css = fs.readFileSync(cssPath, 'utf-8');
+    const rule = /\.sampleCard[^{]*\{[^}]*\}/.exec(css)?.[0] ?? '';
+    expect(rule).toMatch(
+      /border:\s*var\(--pf-v6-c-card--BorderWidth\)\s+var\(--pf-v6-c-card--BorderStyle\)\s+var\(--pf-v6-c-card--BorderColor\)/,
+    );
+  });
+
   test('exposes exactly one keyboard activation control per card', () => {
     renderComponent();
 

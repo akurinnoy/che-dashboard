@@ -79,6 +79,7 @@ export class AgentSamplesList extends React.PureComponent<Props> {
         aria-labelledby={this.getCardTitleId(sample)}
         aria-describedby={this.getCardDescriptionId(sample)}
         aria-disabled={this.props.isCreating}
+        className={styles.sampleCard}
         data-testid="agent-sample-card"
       >
         {/* PF v6: clickable-only cards require selectableActions with an aria label

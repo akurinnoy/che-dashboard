@@ -10,6 +10,15 @@
  *   Red Hat, Inc. - initial API and implementation
  */
 
+/* PF v6 draws a clickable card's border on the clickable action's ::before.
+   The action is screen-reader-only here (selectableActions.isHidden), so the
+   border would not be painted; restore it on the card itself. The doubled
+   class keeps the rule ahead of .pf-v6-c-card regardless of order. */
+.sampleCard.sampleCard {
+  border: var(--pf-v6-c-card--BorderWidth) var(--pf-v6-c-card--BorderStyle)
+    var(--pf-v6-c-card--BorderColor);
+}
+
 /* PF draws a button border on ::after, which leaves the element's computed
    border empty. The CTA is a non-interactive span, so give it a real border
    using the same PF tokens and hide the pseudo-element to avoid a double
