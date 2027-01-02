@@ -198,11 +198,18 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
           return;
         }
         this.watchDeliveredUpdate = true;
-        const previousStatus = this.getPreviousStatus();
+        const hasExplicitTabSelection = this.hasExplicitTabSelection;
+        const routedTab = this.getRoutedTab();
         this.setState(previous => ({
           devworkspace,
           error: undefined,
-          activeTabKey: this.activeTabKeyFor(devworkspace, previous.activeTabKey, previousStatus),
+          activeTabKey: this.activeTabKeyFor(
+            devworkspace,
+            previous.activeTabKey,
+            this.derivePreviousStatus(previous.devworkspace),
+            hasExplicitTabSelection,
+            routedTab,
+          ),
         }));
       },
       () => {
@@ -227,11 +234,18 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
         ) {
           return;
         }
-        const previousStatus = this.getPreviousStatus();
+        const hasExplicitTabSelection = this.hasExplicitTabSelection;
+        const routedTab = this.getRoutedTab();
         this.setState(previous => ({
           devworkspace,
           error: undefined,
-          activeTabKey: this.activeTabKeyFor(devworkspace, previous.activeTabKey, previousStatus),
+          activeTabKey: this.activeTabKeyFor(
+            devworkspace,
+            previous.activeTabKey,
+            this.derivePreviousStatus(previous.devworkspace),
+            hasExplicitTabSelection,
+            routedTab,
+          ),
         }));
       })
       .catch(e => {
@@ -295,29 +309,21 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
     return this.getRoutedTab() ?? 'overview';
   }
 
-  /**
-   * The tab to show after a DevWorkspace update, by precedence: a routed tab
-   * or an explicit user choice keeps the current tab; otherwise a Starting
-   * sandbox selects Agent and every other status falls back to Overview.
-   * Stopped and Failed intentionally land on Overview: only Starting
-   * auto-selects the Agent tab.
-   *
-   * The Starting auto-select is presentation-layer only: the URL is not
-   * rewritten, so the URL remains the source of truth. The Overview frame
-   * rendered before the Starting status arrives is intentional.
-   */
-  private getPreviousStatus(): AgentStatus | undefined {
-    return this.state.devworkspace
-      ? getAgentStatus(this.state.devworkspace, undefined).status
-      : undefined;
+  /** The derived status of a DevWorkspace, or undefined when none is loaded. */
+  private derivePreviousStatus(
+    devworkspace: devfileApi.DevWorkspace | undefined,
+  ): AgentStatus | undefined {
+    return devworkspace ? getAgentStatus(devworkspace, undefined).status : undefined;
   }
 
   private activeTabKeyFor(
     devworkspace: devfileApi.DevWorkspace,
     current: AgentDetailsTab,
     previousStatus: AgentStatus | undefined,
+    hasExplicitTabSelection: boolean,
+    routedTab: AgentDetailsTab | undefined,
   ): AgentDetailsTab {
-    if (this.hasExplicitTabSelection || this.getRoutedTab() !== undefined) {
+    if (hasExplicitTabSelection || routedTab !== undefined) {
       return current;
     }
     const nextStatus = getAgentStatus(devworkspace, undefined).status;
@@ -414,14 +420,21 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
         ) {
           return;
         }
-        const previousStatus = this.getPreviousStatus();
+        const hasExplicitTabSelection = this.hasExplicitTabSelection;
+        const routedTab = this.getRoutedTab();
         this.setState(previous => ({
           devworkspace: updated,
           pendingAction: undefined,
           pendingDevworkspace: undefined,
           isActionPending: false,
           error: undefined,
-          activeTabKey: this.activeTabKeyFor(updated, previous.activeTabKey, previousStatus),
+          activeTabKey: this.activeTabKeyFor(
+            updated,
+            previous.activeTabKey,
+            this.derivePreviousStatus(previous.devworkspace),
+            hasExplicitTabSelection,
+            routedTab,
+          ),
         }));
       })
       .catch(e => {

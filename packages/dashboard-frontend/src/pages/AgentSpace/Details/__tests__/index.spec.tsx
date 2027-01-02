@@ -320,6 +320,30 @@ describe('AgentSpaceDetails', () => {
     expect(mockTerminalLifecycle).toHaveLength(0);
   });
 
+  it('should evaluate the Starting auto-select against the latest queued status', async () => {
+    jest.mocked(getAgentSandbox).mockResolvedValue(buildStoppedDevWorkspace());
+
+    renderComponent(true);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Stopped'),
+    );
+
+    const watchCallback = jest.mocked(subscribeAgentSandboxWatch).mock.calls[0][2];
+    act(() => {
+      // both updates are batched: the second must see Running as the
+      // previous status, not the stale Stopped this.state
+      watchCallback(buildDevWorkspace());
+      watchCallback(buildStartingDevWorkspace());
+    });
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-details-status-badge')).toHaveTextContent('Starting'),
+    );
+    expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'Agent' })).toHaveAttribute('aria-selected', 'false');
+  });
+
   it('should not pin the Agent tab when the active tab is re-clicked during Starting', async () => {
     jest.mocked(getAgentSandbox).mockResolvedValue(buildStartingDevWorkspace());
 
