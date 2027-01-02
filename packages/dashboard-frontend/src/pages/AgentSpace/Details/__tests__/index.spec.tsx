@@ -852,6 +852,21 @@ describe('AgentSpaceDetails', () => {
     expect(screen.queryByTestId('sandbox-terminal-stub')).toBeNull();
   });
 
+  it.each(['agent', 'terminal'])(
+    'should show a load failure instead of the terminal when the routed %s tab fetch fails',
+    async tabId => {
+      jest
+        .mocked(getAgentSandbox)
+        .mockRejectedValue(new Error('Failed to fetch the agent sandbox.'));
+
+      renderComponent(true, navigateMock, namespace, tabId);
+
+      await waitFor(() => expect(screen.getByTestId('agent-terminal-error')).toBeInTheDocument());
+      expect(screen.queryByTestId('agent-terminal-loading')).toBeNull();
+      expect(screen.queryByTestId('sandbox-terminal-stub')).toBeNull();
+    },
+  );
+
   it('should mount a terminal only while its tab is active', async () => {
     renderComponent(true);
 

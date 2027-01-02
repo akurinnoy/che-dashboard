@@ -658,6 +658,17 @@ export class AgentSpaceDetails extends React.PureComponent<Props, State> {
       return null;
     }
     if (this.state.devworkspace === undefined) {
+      if (this.state.error !== undefined) {
+        return (
+          <Alert
+            data-testid="agent-terminal-error"
+            variant={AlertVariant.danger}
+            title="The agent could not be loaded."
+          >
+            {this.state.error}
+          </Alert>
+        );
+      }
       return <Spinner data-testid="agent-terminal-loading" aria-label="Loading agent" />;
     }
     return (
